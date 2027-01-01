@@ -8,20 +8,7 @@ function line(points: Point[], x: (i: number) => number, y: (v: number) => numbe
     const start = i
     d += 'M' + x(i) + ' ' + y(points[i].value!)
     while (i + 1 < points.length && points[i + 1].value !== null) {
-      const midpoint = (x(i) + x(i + 1)) / 2
-      d +=
-        ' C' +
-        midpoint +
-        ' ' +
-        y(points[i].value!) +
-        ' ' +
-        midpoint +
-        ' ' +
-        y(points[i + 1].value!) +
-        ' ' +
-        x(i + 1) +
-        ' ' +
-        y(points[i + 1].value!)
+      d += ' L' + x(i + 1) + ' ' + y(points[i + 1].value!)
       i++
     }
     if (floor !== undefined) d += ' L' + x(i) + ' ' + floor + ' H' + x(start) + ' Z'
@@ -89,7 +76,13 @@ export function Chart({
   const x = (i: number) =>
     left + (right - left) * (current.length === 1 ? 0.5 : i / (current.length - 1))
   const y = (n: number) => 12 + (height * (max - n)) / (max - min)
-  const ticks = Math.min(width < 500 ? 4 : 8, current.length)
+  const interval = Math.ceil((current.length - 1) / (width < 500 ? 3 : 7)) || 1
+  const positions = Array.from(
+    { length: Math.floor((current.length - 1) / interval) + 1 },
+    (_, i) => current.length - 1 - i * interval,
+  ).reverse()
+  if (positions[0] >= interval * 0.68) positions.unshift(0)
+  const ticks = positions.length
   const selected = index === null ? null : Math.min(index, current.length - 1)
   const text = (p: Point) => shortDate(p.day) + ' · ' + format(p.value, metric, currency)
   return (
@@ -154,7 +147,7 @@ export function Chart({
       >
         <defs>
           <linearGradient id="wash" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop stop-color="var(--line)" stop-opacity=".19" />
+            <stop stop-color="var(--line)" stop-opacity=".14" />
             <stop offset="100%" stop-color="var(--line)" stop-opacity=".01" />
           </linearGradient>
         </defs>
@@ -178,7 +171,7 @@ export function Chart({
           )
         })}
         {Array.from({ length: ticks }, (_, i) => {
-          const at = Math.round(((current.length - 1) * i) / (ticks - 1 || 1))
+          const at = positions[i]
           return (
             <text
               x={x(at)}
@@ -200,6 +193,8 @@ export function Chart({
               <path
                 d={line(series, x, y)}
                 stroke={colour}
+                stroke-linejoin="round"
+                stroke-linecap="round"
                 stroke-width={primary ? 2.7 : 1.9}
                 stroke-dasharray={primary ? '' : '5 5'}
                 fill="none"

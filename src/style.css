@@ -131,7 +131,6 @@ small {
 }
 header,
 .toolbar,
-footer,
 .legend,
 .controls,
 .tools,
@@ -340,11 +339,34 @@ section {
 .chart {
   padding: 21px 26px 16px;
 }
-.chart select {
-  font-size: 16px;
-  font-weight: 620;
-  letter-spacing: -0.03em;
+nav svg {
+  display: none;
 }
+.away #root,
+.away dialog {
+  visibility: hidden;
+}
+.scope {
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 27px;
+  margin-top: -12px;
+  margin-bottom: 4px;
+}
+.day {
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--bg);
+  border-radius: 7px;
+  padding: 7px 10px;
+}
+.chart h2 {
+  font-size: 16px;
+}
+.option:last-child {
+  border-bottom: 0;
+}
+
 select {
   max-width: 100%;
   background-color: var(--card);
@@ -352,7 +374,6 @@ select {
   font-size: 13px;
 }
 .legend,
-footer,
 .heading,
 .note {
   font-size: 12px;
@@ -412,12 +433,18 @@ footer,
   background: var(--card);
   color: var(--muted);
 }
-footer {
-  border-top: 1px solid var(--edge);
-  padding-top: 14px;
+.chartTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
-footer button {
-  gap: 6px;
+.status {
+  color: var(--muted);
+  gap: 5px;
+  font-size: 12px;
+}
+.legend button:before {
+  border-radius: 0;
 }
 .columns {
   display: grid;
@@ -432,7 +459,7 @@ section:not(.performance) header {
   min-height: 28px;
   margin-bottom: 16px;
 }
-section header select:not(.chart select) {
+section header select {
   color: var(--muted);
 }
 .link {
@@ -685,6 +712,7 @@ input {
 }
 @media (max-width: 640px) {
   .mast header {
+    padding-bottom: 10px;
     height: auto;
     flex-wrap: wrap;
     gap: 0;
@@ -715,16 +743,76 @@ input {
   nav {
     order: 3;
     width: 100%;
-    height: 43px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    height: auto;
+    padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
+    background: var(--card);
+    border-top: 1px solid var(--edge);
     gap: 0;
-    margin-top: 4px;
   }
   nav button {
     width: 50%;
-    font-size: 13px;
+    height: 50px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 590;
+  }
+  nav svg {
+    display: block;
+  }
+  nav [aria-current]:after {
+    display: none;
+  }
+  .tools button,
+  dialog header button {
+    width: 44px;
+    height: 44px;
+  }
+  .control,
+  h1 button,
+  section header button,
+  section header select,
+  .legend button,
+  .scope,
+  input,
+  dialog select {
+    min-height: 44px;
+  }
+  section header select,
+  dialog select,
+  input {
+    font-size: 16px;
+  }
+  section header select {
+    width: auto;
+    max-width: 48%;
+    text-align: right;
+    font-size: 14px;
+  }
+  dialog {
+    width: 100%;
+    margin: auto 0 0;
+    max-width: none;
+    max-height: 88dvh;
+    border-radius: 22px 22px 0 0;
+  }
+  dialog > div {
+    padding: 0 20px max(24px, env(safe-area-inset-bottom));
+  }
+  dialog header {
+    position: sticky;
+    top: 0;
+    background: var(--card);
+    z-index: 1;
+    padding: 12px 0;
   }
   main {
-    padding-top: 20px;
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    padding-top: 14px;
   }
   .toolbar {
     margin-bottom: 16px;
@@ -739,7 +827,7 @@ input {
     font-size: 12px;
     gap: 6px;
     padding: 0 10px;
-    min-height: 36px;
+    min-height: 44px;
   }
   .currency {
     display: none;
@@ -752,10 +840,10 @@ input {
     gap: 5px;
   }
   .name svg {
-    width: 14px;
+    display: none;
   }
   .figure {
-    font-size: 22px;
+    font-size: 23px;
   }
   .delta {
     font-size: 10px;
@@ -771,32 +859,52 @@ input {
     padding: 15px;
   }
   .chart {
-    padding: 14px;
+    padding: 14px 14px 0;
   }
-  .chart select {
-    font-size: 14px;
-    width: auto;
-    max-width: 50%;
+  .chart h2 {
+    font-size: 15px;
+  }
+  .chart header {
+    display: block;
+  }
+  .legend {
+    margin-top: -2px;
+    font-size: 11px;
   }
   .legend span {
-    display: none;
+    gap: 4px;
+  }
+  .legend span:before,
+  .legend button:before {
+    width: 14px;
+  }
+  .tip {
+    top: -48px;
+  }
+  .scope {
+    margin-top: -12px;
+    margin-bottom: 0;
   }
   .legend button {
     font-size: 11px;
     gap: 5px;
   }
   .plot {
-    margin: 15px 0 12px;
+    margin: 0 0 4px;
   }
   .plot text {
     font-size: 10.5px;
   }
-  footer {
-    font-size: 10.5px;
-    padding-top: 12px;
+  .chartTitle {
+    justify-content: space-between;
   }
-  footer button {
-    gap: 3px;
+  .status {
+    font-size: 11px;
+    min-height: 44px;
+    margin: -10px 0;
+  }
+  .chart {
+    padding-bottom: 8px;
   }
   .heading {
     font-size: 11px;
@@ -814,7 +922,7 @@ input {
     gap: 7px;
   }
   .row span:nth-child(4) {
-    white-space: nowrap;
+    text-align: right;
   }
   .badge {
     width: 29px;

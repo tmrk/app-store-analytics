@@ -91,8 +91,12 @@ export function sample(from: string, to: string, now = new Date()): Report {
       signedTime: kind === 'cancellation',
     }
     if (priced) {
-      event.amount = kind === 'purchase' ? 24.99 : 4.99
-      event.currency = 'USD'
+      event.amount = (
+        kind === 'purchase'
+          ? [24.99, 19.99, 24.99, 34.99, 39.99, 299, 3500, 24.99]
+          : [4.99, 3.99, 4.99, 6.99, 7.99, 59, 700, 4.99]
+      )[i % 8]
+      event.currency = ['USD', 'GBP', 'EUR', 'CAD', 'AUD', 'SEK', 'JPY', 'EUR'][i % 8]
     }
     result.events.push(event)
   }

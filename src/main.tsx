@@ -125,42 +125,50 @@ function Feed({
 }) {
   const clock = new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
-    day: 'numeric',
-    month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     second: full ? '2-digit' : undefined,
+  })
+  const date = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    day: 'numeric',
+    month: 'short',
     year: full ? 'numeric' : undefined,
   })
+  const dates = events.map((e) => date.format(new Date(e.at)))
   return (
     <div>
-      {events.length === 0 && <p>No notifications in this period.</p>}
-      {events.map((e) => {
+      {!events.length && <p>No events in this period.</p>}
+      {events.map((e, index) => {
         const i = data.apps.findIndex((a) => a.id === e.app)
         const name = data.apps[i]?.name ?? 'Unknown'
         return (
-          <div class="event">
-            <Badge index={Math.max(i, 0)} name={name} demo={data.demo} />
-            <div>
-              <strong>{kinds[e.kind]}</strong>
-              <small>
-                {name}
-                {full && ' · ' + e.detail}
-                {e.country && ' · ' + e.country}
-              </small>
+          <>
+            {full && dates[index] !== dates[index - 1] && <h3 class="day">{dates[index]}</h3>}
+            <div class="event">
+              <Badge index={Math.max(i, 0)} name={name} demo={data.demo} />
+              <div>
+                <strong>{kinds[e.kind]}</strong>
+                <small>{[name, full && e.detail, e.country].filter(Boolean).join(' · ')}</small>
+              </div>
+              <div>
+                {e.currency && e.amount !== undefined ? (
+                  <strong>
+                    {money(e.amount, e.currency, true)} {e.currency}
+                  </strong>
+                ) : e.kind === 'refund' ? (
+                  <small>Amount unavailable</small>
+                ) : null}
+                <small>
+                  {e.signedTime ? 'Signed ' : ''}
+                  <time dateTime={e.at}>
+                    {!full && dates[index] + ', '}
+                    {clock.format(new Date(e.at))}
+                  </time>
+                </small>
+              </div>
             </div>
-            <div>
-              {e.currency && e.amount !== undefined && (
-                <strong>
-                  {money(e.amount, e.currency, true)} {e.currency}
-                </strong>
-              )}
-              <small>
-                {e.signedTime ? 'Signed ' : ''}
-                <time dateTime={e.at}>{clock.format(new Date(e.at))}</time>
-              </small>
-            </div>
-          </div>
+          </>
         )
       })}
     </div>
@@ -178,10 +186,7 @@ function PeriodPicker({ period, apply }: { period: Period; apply: (v: Period) =>
           Last {days} days{days === period.days && <Check size={18} />}
         </button>
       ))}
-      <p>
-        Sales days end at midnight Pacific Time. Presets end yesterday and include today’s
-        notifications.
-      </p>
+      <p>Presets end yesterday (PT). Activity includes today.</p>
       <div class="dates">
         <label>
           From
@@ -211,7 +216,7 @@ function PeriodPicker({ period, apply }: { period: Period; apply: (v: Period) =>
       >
         Apply dates
       </button>
-      <small>Select up to 183 days.</small>
+      <small>Up to 183 days.</small>
     </>
   )
 }
@@ -274,12 +279,28 @@ function Dashboard() {
         reject()
       }
     }
+    const hide = () => {
+      if (document.hidden) {
+        document.body.classList.add('away')
+      } else {
+        document.body.classList.remove('away')
+        if (active) {
+          setData(null)
+          refresh((n) => n + 1)
+        }
+      }
+    }
+    const reset = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload()
+    }
+    window.addEventListener('pageshow', reset)
     const timer = setInterval(update, 30000)
-    document.addEventListener('visibilitychange', update)
+    document.addEventListener('visibilitychange', hide)
     return () => {
       active = false
+      window.removeEventListener('pageshow', reset)
       clearInterval(timer)
-      document.removeEventListener('visibilitychange', update)
+      document.removeEventListener('visibilitychange', hide)
     }
   }, [from, to, reload, eventEnd, days])
   const currencies = useMemo(
@@ -308,19 +329,31 @@ function Dashboard() {
   const current = results?.metric(metric)
   const compare = comparison === 'on'
   const selectedApp = data?.apps.find((a) => a.id === app)
-  const dateLabel = days ? 'Last ' + days + ' days' : shortDate(from) + ' to ' + shortDate(to)
-  const ranking = data?.apps
-    .map((a, i) => ({ ...a, i, stats: summary(data, from, to, a.id, currency) }))
-    .sort(
-      (a, b) =>
-        (b.stats.metric(sort).value ?? -Infinity) - (a.stats.metric(sort).value ?? -Infinity),
-    )
+  const dateLabel = days
+    ? 'Last ' + days + ' days'
+    : from === to
+      ? shortDate(to)
+      : shortDate(from) + ' – ' + shortDate(to)
+  const zoneLabel = zone.split('/').at(-1)?.replaceAll('_', ' ')
+  const oldest = data?.events.at(-1)
+  const ranking = useMemo(
+    () =>
+      data?.apps
+        .map((a, i) => ({ ...a, i, stats: summary(data, from, to, a.id, currency) }))
+        .sort(
+          (a, b) =>
+            (b.stats.metric(sort).value ?? -Infinity) - (a.stats.metric(sort).value ?? -Infinity),
+        ),
+    [data, from, to, currency, sort],
+  )
   const byDay = metric === 'conversion'
   const status =
     results &&
     (byDay
-      ? results.pairs + ' of ' + results.expected + ' app-days · UTC'
-      : results.coverage + ' of ' + results.count + ' days · Pacific Time')
+      ? results.pairs + ' / ' + results.expected + ' app-days · UTC'
+      : results.coverage === results.count
+        ? 'PT'
+        : results.coverage + ' / ' + results.count + ' days · PT')
   return (
     <>
       <div class="mast">
@@ -341,6 +374,7 @@ function Dashboard() {
                 aria-current={activity === !!i ? 'page' : undefined}
                 onClick={() => navigate(!!i)}
               >
+                {i ? <Pulse size={20} /> : <LayoutGrid size={19} />}
                 {name}
               </button>
             ))}
@@ -412,13 +446,20 @@ function Dashboard() {
                     ))}
                   </select>
                 </header>
-                <p>
-                  {data.demo ? 'Synthetic events' : 'Verified notifications'} · {zone}. Prices are
-                  customer charges. Signed times refer to Apple’s signature.
-                </p>
-                {data.events.length === 500 && (
-                  <p>Filters apply to the latest 500 portfolio events.</p>
-                )}
+                <button class="scope" onClick={() => open('Data sources')}>
+                  <Info size={15} />
+                  {zoneLabel} ·{' '}
+                  {data.events.length === 500 && oldest
+                    ? 'Latest 500 since ' +
+                      new Date(oldest.at).toLocaleDateString('en-GB', {
+                        timeZone: zone,
+                        day: 'numeric',
+                        month: 'short',
+                      })
+                    : data.demo
+                      ? 'Demo events'
+                      : 'Verified events'}
+                </button>
                 <Feed events={events} data={data} zone={zone} full />
               </section>
             ) : (
@@ -432,8 +473,7 @@ function Dashboard() {
                         <button aria-pressed={metric === m} onClick={() => select(m)}>
                           <span class="name">
                             <Icon size={16} />
-                            {labels[m]}
-                            {m === 'proceeds' && ' · ' + currency + ' est.'}
+                            {m === 'proceeds' ? 'Est. proceeds · ' + currency : labels[m]}
                           </span>
                           <div class="figure">
                             {format(stat.value, m, currency)}
@@ -445,15 +485,13 @@ function Dashboard() {
                   </div>
                   <div class="chart">
                     <header>
-                      <select
-                        aria-label="Chart metric"
-                        value={metric}
-                        onChange={(e) => select(e.currentTarget.value as Metric)}
-                      >
-                        {metrics.map((m) => (
-                          <option value={m}>{labels[m]}</option>
-                        ))}
-                      </select>
+                      <div class="chartTitle">
+                        <h2>{labels[metric]}</h2>
+                        <button class="status" onClick={() => open('Data sources')}>
+                          {status}
+                          <Info size={14} />
+                        </button>
+                      </div>
                       <div class="legend">
                         <span>
                           {shortDate(from)} – {shortDate(to)}
@@ -462,24 +500,11 @@ function Dashboard() {
                           aria-pressed={compare}
                           onClick={() => setCompare(compare ? 'off' : 'on')}
                         >
-                          Previous period
+                          vs previous {results.count} {results.count === 1 ? 'day' : 'days'}
                         </button>
                       </div>
                     </header>
                     <Chart {...current} compare={compare} metric={metric} currency={currency} />
-                    <footer>
-                      <button onClick={() => open('Data sources')}>
-                        <Info size={14} />
-                        {status}
-                      </button>
-                      <span>
-                        {byDay
-                          ? 'Estimated ratio'
-                          : metric === 'proceeds'
-                            ? 'Estimated · ' + currency + ' only'
-                            : 'Daily reports'}
-                      </span>
-                    </footer>
                   </div>
                 </section>
                 <div class="columns">
@@ -502,7 +527,7 @@ function Dashboard() {
                           <span>App</span>
                           <span>Trend</span>
                           <span>{sort === 'proceeds' ? 'Downloads' : labels[sort]}</span>
-                          <span>Proceeds · {currency}</span>
+                          <span>Est. · {currency}</span>
                           <span />
                         </div>
                         {ranking?.map((a) => {
@@ -552,11 +577,11 @@ function Dashboard() {
                           View all <ArrowRight size={15} />
                         </button>
                       </header>
-                      <Feed events={events.slice(0, 5)} data={data} zone={zone} />
-                      <small class="note">
+                      <button class="scope" onClick={() => open('Preferences')}>
                         <Clock3 size={14} />
-                        {data.demo ? 'Synthetic events' : 'Notifications'} · {zone}
-                      </small>
+                        {zoneLabel}
+                      </button>
+                      <Feed events={events.slice(0, 5)} data={data} zone={zone} />
                     </section>
                     <section>
                       <header>
@@ -584,7 +609,7 @@ function Dashboard() {
                         )
                       })}
                       <small class="note">
-                        Conversion covers {results.pairs} of {results.expected} UTC app-days.
+                        Conversion · {results.pairs} / {results.expected} app-days (UTC)
                       </small>
                     </section>
                   </div>
@@ -636,9 +661,7 @@ function Dashboard() {
                   ))}
                 </select>
               </label>
-              <p>
-                Only proceeds reported in {currency} are included. Counts include every currency.
-              </p>
+              <p>{currency} reports only. No conversion.</p>
               <label>
                 Activity time zone
                 <select value={zone} onChange={(e) => setZone(e.currentTarget.value)}>
@@ -654,6 +677,16 @@ function Dashboard() {
                   ))}
                 </select>
               </label>
+              <button
+                class="option"
+                onClick={() => {
+                  refresh(reload + 1)
+                  close()
+                }}
+              >
+                <RefreshCw size={17} />
+                Refresh reports
+              </button>
               <button class="option" onClick={() => open('Data sources')}>
                 <Pulse size={17} />
                 Data sources
@@ -666,9 +699,8 @@ function Dashboard() {
               <h3>Sales and Trends</h3>
               <p>{data?.sales.status}</p>
               <p>
-                Downloads count first-time units. Purchases include paid subscriptions. Proceeds are
-                estimates in {currency} only. No currency conversion is applied. Missing reports
-                leave gaps and suppress comparisons.
+                First-time downloads. Purchases include paid subscriptions. Estimated proceeds use{' '}
+                {currency} reports only. Missing dates hide comparisons.
               </p>
               <h3>Conversion estimate</h3>
               <p>{data?.analytics.status}</p>
@@ -678,8 +710,8 @@ function Dashboard() {
               </p>
               <h3>Notifications</h3>
               <p>
-                Recent events can arrive late. We check every 30 seconds while this tab is visible.
-                Events never increase daily totals.
+                Customer prices, before commission. Signed times are from Apple’s signature. The
+                latest 500 portfolio events refresh every 30 seconds. Delivery may lag.
               </p>
             </>
           )}

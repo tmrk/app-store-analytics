@@ -13,6 +13,7 @@ try {
   for (const width of [1366, 390, 320, 768, 1024]) {
     const context = await browser.newContext({
       viewport: { width, height: width > 900 ? 960 : 844 },
+      timezoneId: 'UTC',
       colorScheme: width === 390 ? 'dark' : 'light',
       hasTouch: width < 640,
     })
@@ -20,6 +21,7 @@ try {
     page.setDefaultTimeout(5000)
     const errors = []
     page.on('pageerror', (e) => errors.push(e.message))
+    await page.clock.setFixedTime(new Date('2026-09-30T16:45:00Z'))
     await page.goto(server.resolvedUrls.local[0])
     await page.locator('.apps').waitFor({ timeout: 10000 })
     await page.evaluate(() => document.fonts.ready)
@@ -34,14 +36,14 @@ try {
         [],
       )
       const button = (name) => page.getByRole('button', { name })
-      await button(/Proceeds ·/)
+      await button(/proceeds ·/i)
         .first()
         .click()
-      assert.equal(await page.locator('.chart select').inputValue(), 'proceeds')
+      assert.equal(await page.locator('.chart h2').innerText(), 'Proceeds')
       await page.getByRole('slider').focus()
       await page.keyboard.press('ArrowRight')
       assert.equal(await page.getByRole('slider').getAttribute('aria-valuenow'), '2')
-      await button('Previous period').click()
+      await button('vs previous 30 days').click()
       assert.equal(await page.locator('.metrics .delta').count(), 0)
       await button(/Summit/)
         .first()
@@ -62,6 +64,7 @@ try {
       await page.keyboard.press('Escape')
       assert.match(await page.locator('.metrics').innerText(), /EUR/)
       await button('Activity').first().click()
+      await page.screenshot({ path: 'test-results/activity-' + width + '.png' })
       await page.getByLabel('Filter activity').selectOption('refund')
       await page.locator('.event').first().waitFor({ timeout: 4000 })
       assert.match(await page.locator('.event').first().innerText(), /Refund/)
