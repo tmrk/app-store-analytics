@@ -13,9 +13,9 @@ Read AGENTS.md before making changes. Use Node.js 22.19 or later. Keep operation
 
 ## Deployment still required
 
-1. Reauthenticate Cloudflare privately. Confirm the intended account and authorised email. Check free quotas, existing DNS and routes for conflicts.
-2. Provision D1 and Access. Deploy with synthetic data. Test the actual login and an unlisted identity. Check alternative URLs, caching and the installed app on an iPhone.
+1. Done on 1 January 2027. A private instance runs with synthetic data behind Access. Anonymous requests and forged headers or cookies reached only the sign-in page. The workers.dev address and preview URLs are off.
+2. Sign in with the authorised address and test an unlisted one. Check the installed app on an iPhone.
 3. Configure the dedicated Sales and Reports key after the synthetic deployment passes. Verify scheduled imports against actual Apple reports. If available, enable Analytics Reports separately.
 4. Configure the notification URL without interrupting existing consumers. Verify an authentic delivery and observe CPU usage under the free limits. Check subsequent sales corrections against Apple.
 
-No production deployment or real Apple delivery has been verified. A successful local test does not establish production CPU usage.
+No real Apple report or delivery has been verified. CPU usage with real reports is still unknown.
