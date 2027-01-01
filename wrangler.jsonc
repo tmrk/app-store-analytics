@@ -1,0 +1,7 @@
+{
+  "name": "store-analytics-demo",
+  "compatibility_date": "2026-09-01",
+  "preview_urls": false,
+  "assets": { "directory": "./dist-demo" },
+  "build": { "command": "npm run demo" }
+}

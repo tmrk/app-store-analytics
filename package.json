@@ -12,8 +12,9 @@
     "build": "tsc && vite build",
     "test": "tsx --test tests/*.test.ts",
     "review": "node scripts/review.mjs",
-    "browser": "node scripts/browser.mjs",
-    "check": "npm run review && npm test && npm run build"
+    "browser": "npm run demo && node scripts/browser.mjs",
+    "check": "npm run review && npm test && npm run build",
+    "demo": "vite build --mode demo --outDir dist-demo"
   },
   "dependencies": {
     "@fontsource-variable/inter": "6.0.3",
