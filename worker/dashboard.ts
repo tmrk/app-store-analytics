@@ -1,0 +1,70 @@
+import type { App } from '../shared/model'
+import { isDay, span } from '../shared/dates'
+import { allowed, type Access } from './access'
+import { readEvents } from './events'
+import { readSales } from './sales'
+import { readAnalytics } from './analytics'
+
+interface Env extends Access {
+  ASSETS: Fetcher
+  DB: D1Database
+  APPS?: string
+  MODE?: string
+}
+function protect(response: Response) {
+  const out = new Response(response.body, response)
+  const headers = out.headers
+  headers.set('Cache-Control', 'private, no-store, max-age=0')
+  headers.set('CDN-Cache-Control', 'no-store')
+  headers.set(
+    'Content-Security-Policy',
+    "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+  )
+  headers.set('X-Content-Type-Options', 'nosniff')
+  headers.set('X-Frame-Options', 'DENY')
+  headers.set('X-Robots-Tag', 'noindex, nofollow')
+  headers.set('Referrer-Policy', 'no-referrer')
+  headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+  return out
+}
+async function handle(request: Request, env: Env) {
+  if (!(await allowed(request, env))) return new Response(null, { status: 403 })
+  if (request.method !== 'GET') return new Response(null, { status: 405 })
+  const { pathname, searchParams } = new URL(request.url)
+  if (pathname === '/api/report' || pathname === '/api/events') {
+    if (env.MODE === 'demo') return Response.json({ demo: true })
+    if (env.MODE !== 'live' || !env.APPS) return new Response(null, { status: 503 })
+    const apps: App[] = JSON.parse(env.APPS)
+    if (!Array.isArray(apps) || !apps.length) return new Response(null, { status: 503 })
+    const from = searchParams.get('from') || '',
+      to = searchParams.get('to') || ''
+    if (
+      !isDay(from) ||
+      !isDay(to) ||
+      span(from, to) < 1 ||
+      span(from, to) > (pathname === '/api/events' ? 184 : 31)
+    )
+      return new Response(null, { status: 400 })
+    if (pathname === '/api/events') return Response.json(await readEvents(env.DB, from, to, apps))
+    const [sales, analytics] = await Promise.all([
+      readSales(env.DB, from, to, apps),
+      readAnalytics(env.DB, from, to, apps),
+    ])
+    return Response.json({ apps: apps.map(({ id, name }) => ({ id, name })), sales, analytics })
+  }
+  if (
+    pathname !== '/' &&
+    !/^\/(?:assets\/[\w.-]+|manifest\.webmanifest|mark\.svg|icon-(?:192|512)\.png)$/.test(pathname)
+  )
+    return new Response(null, { status: 404 })
+  return env.ASSETS.fetch(new Request(request.url))
+}
+export default {
+  async fetch(request: Request, env: Env) {
+    try {
+      return protect(await handle(request, env))
+    } catch {
+      return protect(new Response(null, { status: 503 }))
+    }
+  },
+}
