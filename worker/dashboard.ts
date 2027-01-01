@@ -54,7 +54,7 @@ async function handle(request: Request, env: Env) {
   }
   if (
     pathname !== '/' &&
-    !/^\/(?:assets\/[\w.-]+|manifest\.webmanifest|mark\.svg|icon-(?:192|512)\.png)$/.test(pathname)
+    !/^\/(?:assets\/[\w.-]+|manifest\.webmanifest|notices\.txt|mark\.svg|icon-(?:192|512)\.png)$/.test(pathname)
   )
     return new Response(null, { status: 404 })
   return env.ASSETS.fetch(new Request(request.url))

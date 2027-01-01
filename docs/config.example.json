@@ -1,0 +1,10 @@
+{
+  "mode": "demo",
+  "prefix": "<unique-worker-prefix>",
+  "account": "<cloudflare-account-id>",
+  "database": "<d1-database-id>",
+  "host": "<dashboard-hostname>",
+  "team": "<access-team-name>",
+  "audience": "<access-application-aud>",
+  "email": "<authorised-address>"
+}

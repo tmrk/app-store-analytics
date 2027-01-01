@@ -1,0 +1,16 @@
+{
+  "mode": "live",
+  "subdomain": "<workers-subdomain>",
+  "keyFile": "<absolute-path-to-private-key>",
+  "keyId": "<key-id>",
+  "issuer": "<issuer-id>",
+  "vendor": "<vendor-number>",
+  "apps": [
+    {
+      "id": "<numeric-app-id>",
+      "name": "<display-name>",
+      "sku": "<sku>",
+      "bundle": "<bundle-identifier>"
+    }
+  ]
+}
