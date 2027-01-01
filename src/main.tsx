@@ -16,7 +16,7 @@ import {
   Activity as Pulse,
   Info,
 } from 'lucide-preact'
-import type { Activity, Report } from '../shared/model'
+import type { Activity, Daily, Report } from '../shared/model'
 import { shift, span, today } from '../shared/dates'
 import { Chart } from './chart'
 import {
@@ -27,10 +27,11 @@ import {
   money,
   number,
   shortDate,
+  spanLabel,
   summary,
   type Metric,
 } from './metrics'
-import { loadReport, feed } from './api'
+import { comparable, loadReport, feed } from './api'
 import './style.css'
 
 const kinds = {
@@ -45,7 +46,21 @@ const kinds = {
 const metrics = Object.keys(labels) as Metric[]
 const regions = new Intl.DisplayNames('en-GB', { type: 'region' })
 const country = (code: string) => (/^[A-Z]{2}$/.test(code) ? regions.of(code) : code)
-const preset = (n: number) => ({ from: shift(today(), -n), to: shift(today(), -1), days: n })
+/** An empty start date means everything since the first sale. */
+const preset = (days: number, all = false) => ({
+  from: all ? '' : shift(today(), -days),
+  to: shift(today(), -1),
+  days,
+  all,
+})
+const presets = [
+  [7, 'Last 7 days'],
+  [30, 'Last 30 days'],
+  [90, 'Last 90 days'],
+  [365, 'Last 12 months'],
+  [0, 'All time'],
+] as const
+const saved = Number(localStorage.getItem('period') ?? 30)
 const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 function preference(key: string, fallback: string) {
   const [v, set] = useState(localStorage.getItem(key) || fallback)
@@ -102,7 +117,8 @@ function Badge({ index, name, demo }: { index: number; name: string; demo?: bool
   )
 }
 function Delta({ value, reverse = false }: { value: number | null; reverse?: boolean }) {
-  if (value === null) return null
+  // A change from almost nothing says little, so leave it out.
+  if (value === null || value > 999) return null
   return (
     <span class={'delta ' + (value === 0 ? '' : value < 0 !== reverse ? 'loss' : 'gain')}>
       {value > 0 ? '+' : value < 0 ? '−' : ''}
@@ -186,16 +202,76 @@ function Feed({
     </div>
   )
 }
+type Line = Daily & { value: number | null }
+function Sales({
+  lines,
+  data,
+  currency,
+  single,
+}: {
+  lines: Line[]
+  data: Report
+  currency: string
+  single: boolean
+}) {
+  const [full, expand] = useState(false)
+  const shown = lines.slice(0, full ? 200 : 8)
+  return (
+    <section class="sales">
+      <header>
+        <h2>Sales</h2>
+        <span class="zone">{number(lines.reduce((n, r) => n + r.purchases, 0))}</span>
+      </header>
+      {!lines.length && <p>No sales in this period.</p>}
+      {shown.map((r) => {
+        const i = data.apps.findIndex((a) => a.id === r.app)
+        const name = data.apps[i]?.name ?? 'Unknown'
+        const count = r.purchases || r.refunds
+        return (
+          <div class="event">
+            {!single && <Badge index={Math.max(i, 0)} name={name} demo={data.demo} />}
+            <div>
+              <strong>
+                {r.purchases ? '' : 'Refund · '}
+                {r.product || name}
+                {count > 1 && <span class="code"> × {count}</span>}
+              </strong>
+              <small>
+                {[
+                  !single && r.product && name,
+                  country(r.country),
+                  shortDate(r.day).replace(' ', '\u00a0'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </div>
+            <div>
+              <strong>{r.value === null ? 'No rate' : money(r.value, currency, true)}</strong>
+              <small>{money(r.paid, r.charged, true)} paid</small>
+            </div>
+          </div>
+        )
+      })}
+      {lines.length > 8 && (
+        <button class="link" onClick={() => expand(!full)}>
+          {full ? 'Show fewer' : lines.length > 200 ? 'Latest 200' : 'All ' + lines.length}
+        </button>
+      )}
+    </section>
+  )
+}
 type Period = ReturnType<typeof preset>
 function PeriodPicker({ period, apply }: { period: Period; apply: (v: Period) => void }) {
-  const [from, start] = useState(period.from),
+  const [from, start] = useState(period.from || shift(period.to, -29)),
     [to, end] = useState(period.to)
   const count = span(from, to)
   return (
     <>
-      {[7, 14, 30, 90, 180].map((days) => (
-        <button class="option" onClick={() => apply(preset(days))}>
-          Last {days} days{days === period.days && <Check class="end" size={18} />}
+      {presets.map(([days, name]) => (
+        <button class="option" onClick={() => apply(preset(days, !days))}>
+          {name}
+          {(days ? days === period.days : period.all) && <Check class="end" size={18} />}
         </button>
       ))}
       <p>Presets end yesterday (PT). Activity includes today.</p>
@@ -223,19 +299,18 @@ function PeriodPicker({ period, apply }: { period: Period; apply: (v: Period) =>
       </div>
       <button
         class="primary"
-        disabled={!(count >= 1 && count <= 183 && to <= today() && from >= '2000-01-01')}
-        onClick={() => apply({ from, to, days: 0 })}
+        disabled={!(count >= 1 && count <= 1100 && to <= today() && from >= '2000-01-01')}
+        onClick={() => apply({ from, to, days: 0, all: false })}
       >
         Apply dates
       </button>
-      <small>Up to 183 days.</small>
     </>
   )
 }
 function Dashboard() {
-  const [period, range] = useState(preset(30))
+  const [period, range] = useState(preset(saved, !saved))
   const [app, choose] = useState('')
-  const [metric, select] = useState<Metric>('downloads')
+  const [metric, select] = useState<Metric>('proceeds')
   const [modal, open] = useState('')
   const [activity, page] = useState(false)
   const [filter, kind] = useState('')
@@ -243,14 +318,15 @@ function Dashboard() {
   const [index, focus] = useState<number | null>(null)
   const [theme, paint] = preference('theme', 'system')
   const [zone, setZone] = preference('zone', browserZone)
-  const [preferred, setCurrency] = preference('currency', 'USD')
+  const [preferred, setCurrency] = preference('currency', '')
   const [comparison, setCompare] = preference('comparison', 'on')
   const [reload, refresh] = useState(0)
   const [data, setData] = useState<Report | null>(null)
   const [failed, fail] = useState(false)
   const close = () => open('')
-  const { from, to, days } = period
-  const eventEnd = days ? today() : to
+  const { to, days, all } = period
+  const rolling = all || !!days
+  const eventEnd = rolling ? today() : to
   useEffect(() => {
     document.documentElement.dataset.theme = theme
   }, [theme])
@@ -264,7 +340,7 @@ function Dashboard() {
         setData(null)
       }
     }
-    const load = () => loadReport(from, to, eventEnd)
+    const load = () => loadReport(period.from, to, eventEnd)
     load()
       .then((report) => {
         if (active) setData(report)
@@ -273,8 +349,8 @@ function Dashboard() {
     let ticks = 0
     const update = async () => {
       if (document.hidden) return
-      if (days && today() !== eventEnd) {
-        range(preset(days))
+      if (rolling && today() !== eventEnd) {
+        range(preset(days, all))
         return
       }
       if (++ticks % 20 === 0) {
@@ -286,7 +362,7 @@ function Dashboard() {
         return
       }
       try {
-        const events = await feed(from, eventEnd)
+        const events = await feed(period.from, eventEnd)
         if (active) setData((old) => old && { ...old, events })
       } catch {
         reject()
@@ -316,12 +392,10 @@ function Dashboard() {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', hide)
     }
-  }, [from, to, reload, eventEnd, days])
-  const currencies = useMemo(
-    () => [...new Set(data?.sales.rows.filter((r) => r.proceeds).map((r) => r.currency))].sort(),
-    [data],
-  )
-  const currency = currencies.includes(preferred) ? preferred : (currencies[0] ?? preferred)
+  }, [period.from, to, reload, eventEnd, days])
+  const from = period.from || data?.sales.since || shift(to, -29)
+  const currencies = data?.currencies ?? [preferred || 'USD']
+  const currency = currencies.includes(preferred) ? preferred : currencies[0]
   const results = useMemo(
     () => data && summary(data, from, to, app, currency),
     [data, from, to, app, currency],
@@ -344,9 +418,16 @@ function Dashboard() {
     ) ?? []
   const current = results?.metric(metric)
   const point = index !== null && current && index < current.current.length ? index : null
-  const compare = comparison === 'on'
+  const pairable = !all && comparable(from, to)
+  const compare = pairable && comparison === 'on'
   const selectedApp = data?.apps.find((a) => a.id === app)
-  const dateLabel = days ? days + ' days' : dateRange(from, to)
+  const dateLabel = all
+    ? 'All time'
+    : days
+      ? days === 365
+        ? '12 months'
+        : days + ' days'
+      : dateRange(from, to)
   const zoneLabel = zone.split('/').at(-1)?.replaceAll('_', ' ')
   const oldest = data?.events.at(-1)
   const ranking = useMemo(
@@ -361,10 +442,14 @@ function Dashboard() {
     [data, from, to, currency, metric],
   )
   const byDay = metric === 'conversion'
-  const mean =
-    current?.value !== null && current && results?.coverage
-      ? current.value / results.coverage
-      : null
+  const sold = results?.metric('purchases')
+  const sales = point === null ? sold?.value : sold?.current[point].value
+  const lines =
+    results && current && point !== null
+      ? results.lines.filter(
+          (r) => r.day >= current.current[point].day && r.day <= current.current[point].end,
+        )
+      : (results?.lines ?? [])
   const status =
     results &&
     (byDay
@@ -372,7 +457,9 @@ function Dashboard() {
       : results.coverage === results.count
         ? 'Pacific time'
         : results.coverage + ' / ' + results.count + ' days · PT')
-  const heads: Metric[] = ['downloads', 'proceeds']
+  const engaged = !!data?.analytics.rows.length
+  const extras = metrics.slice(2).filter((m) => m !== 'conversion' || engaged)
+  const heads: Metric[] = ['proceeds', 'downloads']
   if (!heads.includes(metric)) heads.push(metric)
   const reading = (stats: ReturnType<typeof summary>, m: Metric) => {
     const stat = stats.metric(m)
@@ -516,14 +603,9 @@ function Dashboard() {
                     <div class="caption">
                       {point === null ? (
                         <button class="readout" onClick={() => open('Data sources')}>
-                          {!byDay && mean !== null && (
+                          {!byDay && typeof sales === 'number' && (
                             <strong>
-                              {metric === 'proceeds'
-                                ? money(mean, currency, true)
-                                : mean.toLocaleString('en-GB', {
-                                    maximumFractionDigits: mean < 1 ? 3 : mean < 100 ? 1 : 0,
-                                  })}{' '}
-                              a day
+                              {number(sales)} {sales === 1 ? 'sale' : 'sales'}
                             </strong>
                           )}
                           <span>{status}</span>
@@ -531,25 +613,33 @@ function Dashboard() {
                         </button>
                       ) : (
                         <button class="readout" onClick={() => focus(null)}>
-                          <strong>{shortDate(current.current[point].day)}</strong>
-                          <span>{byDay ? 'UTC' : 'PT'}</span>
+                          <strong>{spanLabel(current.current[point])}</strong>
+                          <span>
+                            {byDay
+                              ? 'UTC'
+                              : typeof sales === 'number'
+                                ? number(sales) + (sales === 1 ? ' sale' : ' sales')
+                                : 'No report'}
+                          </span>
                         </button>
                       )}
-                      <button
-                        class="versus"
-                        aria-pressed={compare}
-                        title="Compare previous period"
-                        onClick={() => setCompare(compare ? 'off' : 'on')}
-                      >
-                        {!compare
-                          ? 'Compare'
-                          : point !== null
-                            ? shortDate(current.previous[point].day) +
-                              ' · ' +
-                              format(current.previous[point].value, metric, currency)
-                            : 'vs ' +
-                              dateRange(current.previous[0].day, current.previous.at(-1)!.day)}
-                      </button>
+                      {pairable && (
+                        <button
+                          class="versus"
+                          aria-pressed={compare}
+                          title="Compare previous period"
+                          onClick={() => setCompare(compare ? 'off' : 'on')}
+                        >
+                          {!compare
+                            ? 'Compare'
+                            : point !== null
+                              ? spanLabel(current.previous[point]) +
+                                ' · ' +
+                                format(current.previous[point].value, metric, currency)
+                              : 'vs ' +
+                                dateRange(current.previous[0].day, current.previous.at(-1)!.end)}
+                        </button>
+                      )}
                     </div>
                     <Chart
                       {...current}
@@ -567,15 +657,24 @@ function Dashboard() {
                       <section class="apps" aria-label="Apps">
                         {ranking?.map((a) => {
                           const trend = reading(a.stats, metric)
-                          const secondary = metric === 'proceeds' ? 'downloads' : 'proceeds'
+                          const bought = reading(a.stats, 'purchases').value
                           return (
                             <button class={'track ink' + (a.i % 5)} onClick={() => selectApp(a.id)}>
                               <Badge index={a.i} name={a.name} demo={data.demo} />
                               <strong class="title">{a.name}</strong>
                               <strong class="value">{format(trend.value, metric, currency)}</strong>
                               <span class="support">
-                                {format(reading(a.stats, secondary).value, secondary, currency)}
-                                {secondary === 'downloads' ? ' downloads' : ''}
+                                {metric === 'proceeds'
+                                  ? number(bought ?? 0) +
+                                    (bought === 1 ? ' sale' : ' sales') +
+                                    ' · ' +
+                                    number(reading(a.stats, 'downloads').value ?? 0) +
+                                    ' downloads'
+                                  : format(
+                                      reading(a.stats, 'proceeds').value,
+                                      'proceeds',
+                                      currency,
+                                    )}
                               </span>
                               {compare && (
                                 <Delta value={trend.delta} reverse={metric === 'refunds'} />
@@ -584,6 +683,21 @@ function Dashboard() {
                             </button>
                           )
                         })}
+                      </section>
+                    )}
+                    {app && results.products.length > 0 && (
+                      <section class="apps" aria-label="Products">
+                        {results.products.map((item) => (
+                          <div class="track plain">
+                            <strong class="title">{item.name || 'App purchase'}</strong>
+                            <strong class="value">{money(item.proceeds, currency)}</strong>
+                            <span class="support">
+                              {number(item.units)} {item.units === 1 ? 'sale' : 'sales'}
+                              {item.refunds > 0 && ' · ' + number(item.refunds) + ' refunded'}
+                            </span>
+                            <Share value={item.proceeds} of={results.products[0].proceeds} />
+                          </div>
+                        ))}
                       </section>
                     )}
                     <section class="territories">
@@ -606,18 +720,27 @@ function Dashboard() {
                     </section>
                   </div>
                   <div>
-                    <section class="recent">
-                      <header>
-                        <h2>Recent activity</h2>
-                        <button class="zone" onClick={() => open('Preferences')}>
-                          {zoneLabel}
-                        </button>
-                        <button class="link" onClick={() => navigate(true)}>
-                          View all
-                        </button>
-                      </header>
-                      <Feed single={!!app} events={events.slice(0, 5)} data={data} zone={zone} />
-                    </section>
+                    <Sales
+                      key={app + period.from + to}
+                      lines={lines}
+                      data={data}
+                      currency={currency}
+                      single={!!app}
+                    />
+                    {data.events.length > 0 && (
+                      <section class="recent">
+                        <header>
+                          <h2>Recent activity</h2>
+                          <button class="zone" onClick={() => open('Preferences')}>
+                            {zoneLabel}
+                          </button>
+                          <button class="link" onClick={() => navigate(true)}>
+                            View all
+                          </button>
+                        </header>
+                        <Feed single={!!app} events={events.slice(0, 5)} data={data} zone={zone} />
+                      </section>
+                    )}
                     <section class="more">
                       <header>
                         <h2>More metrics</h2>
@@ -625,7 +748,7 @@ function Dashboard() {
                           <Info size={17} />
                         </button>
                       </header>
-                      {metrics.slice(2).map((m) => {
+                      {extras.map((m) => {
                         const stat = results.metric(m)
                         return (
                           <button
@@ -644,9 +767,11 @@ function Dashboard() {
                           </button>
                         )
                       })}
-                      <small class="note">
-                        Conversion · {results.pairs} / {results.expected} app-days (UTC)
-                      </small>
+                      {engaged && (
+                        <small class="note">
+                          Conversion · {results.pairs} / {results.expected} app-days (UTC)
+                        </small>
+                      )}
                     </section>
                   </div>
                 </div>
@@ -659,7 +784,7 @@ function Dashboard() {
         <Dialog close={close} title={modal}>
           {modal === 'Proceeds currency' ? (
             <>
-              {(currencies.length ? currencies : [preferred]).map((c) => (
+              {currencies.map((c) => (
                 <button
                   class="option"
                   onClick={() => {
@@ -671,7 +796,11 @@ function Dashboard() {
                   {currency === c && <Check class="end" size={18} />}
                 </button>
               ))}
-              <small>Reported currency only. No conversion.</small>
+              <small>
+                {data?.rates
+                  ? 'Converted at reference rates for ' + shortDate(data.rates.day) + '.'
+                  : 'Exchange rates have not arrived yet.'}
+              </small>
             </>
           ) : modal === 'Date range' ? (
             <PeriodPicker
@@ -679,6 +808,7 @@ function Dashboard() {
               apply={(v) => {
                 focus(null)
                 range(v)
+                if (v.days || v.all) localStorage.setItem('period', String(v.days))
                 close()
               }}
             />
@@ -709,12 +839,11 @@ function Dashboard() {
               <label>
                 Proceeds currency
                 <select value={currency} onChange={(e) => setCurrency(e.currentTarget.value)}>
-                  {(currencies.length ? currencies : [preferred]).map((c) => (
+                  {currencies.map((c) => (
                     <option>{c}</option>
                   ))}
                 </select>
               </label>
-              <p>{currency} reports only. No conversion.</p>
               <label>
                 Activity time zone
                 <select value={zone} onChange={(e) => setZone(e.currentTarget.value)}>
@@ -752,10 +881,22 @@ function Dashboard() {
               <h3>Sales and Trends</h3>
               <p>{data?.sales.status}</p>
               <p>
-                Downloads count first-time units. Purchases include paid subscriptions. Estimated
-                proceeds use {currency} reports only. Missing dates hide comparisons.
+                Downloads count first-time units. Sales are paid units, including subscriptions.
+                Missing dates hide comparisons.
               </p>
               <p>Lines show each app relative to the leader.</p>
+              <h3>Exchange rates</h3>
+              <p>
+                {data?.rates
+                  ? 'Proceeds in ' +
+                    currency +
+                    ' use Frankfurter reference rates for ' +
+                    shortDate(data.rates.day) +
+                    ' on every date. Apple pays at its own rates.'
+                  : 'Rates have not arrived yet. Only ' + currency + ' proceeds are included.'}
+                {!!results?.missing.length &&
+                  ' No rate for ' + results.missing.join(', ') + ', which the total leaves out.'}
+              </p>
               <h3>Conversion estimate</h3>
               <p>{data?.analytics.status}</p>
               <p>

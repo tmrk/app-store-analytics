@@ -288,20 +288,11 @@ main {
   fill: var(--line);
   transition: fill 0.12s;
 }
+.plot .zero {
+  fill: color-mix(in srgb, var(--muted) 45%, var(--bg));
+}
 .plot .dim {
   fill: color-mix(in srgb, var(--line) 32%, var(--ghost));
-}
-.trend {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.marker {
-  fill: var(--line);
-  stroke: var(--bg);
-  stroke-width: 2;
 }
 .plot text {
   fill: var(--muted);
@@ -376,10 +367,10 @@ main {
 .more {
   order: 1;
 }
-.recent {
+.territories {
   order: 2;
 }
-.territories {
+.recent {
   order: 3;
 }
 section > header {
@@ -399,6 +390,12 @@ section > header {
   gap: 0 13px;
   padding: 13px 0 15px;
   text-align: left;
+}
+div.track {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+div.track .support {
+  grid-column: 1;
 }
 .track .badge {
   grid-row: 1/3;
@@ -425,6 +422,9 @@ section > header {
 }
 .support {
   grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 14px;
 }
@@ -466,7 +466,8 @@ section > header > .zone {
   margin: 2px auto 0 9px;
   justify-content: flex-start;
 }
-.territories > .link {
+.territories > .link,
+.sales > .link {
   min-width: 44px;
   justify-content: flex-start;
 }

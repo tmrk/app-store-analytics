@@ -1,29 +1,42 @@
-import type { Activity, Report } from '../shared/model'
+import type { Report } from '../shared/model'
 import { shift, span, today } from '../shared/dates'
 
 const apps = ['Summit', 'Daylight', 'Folio', 'Tide', 'Orbit'].map((name, i) => ({
   id: String(i),
   name,
 }))
-const territories = ['US', 'GB', 'DE', 'CA', 'AU', 'SE', 'JP', 'FR']
-const share = [0.37, 0.17, 0.12, 0.1, 0.09, 0.06, 0.05, 0.04]
-const kinds = [
-  'purchase',
-  'renewal',
-  'subscription',
-  'purchase',
-  'refund',
-  'cancellation',
-  'expiry',
-] as const
-const sequence = [0, 1, 2, 3, 4, 0, 1, 3, 0, 2, 1]
+const territories = ['US', 'GB', 'DE', 'CA', 'AU', 'SE', 'JP', 'FR', 'HU', 'NL', 'NO', 'BR']
+const share = [0.34, 0.15, 0.11, 0.09, 0.08, 0.06, 0.05, 0.04, 0.03, 0.02, 0.02, 0.01]
+const products = [
+  ['Summit Plus', 'Map pack'],
+  ['Daylight Pro', 'Monthly plan'],
+  ['Folio Lifetime', 'Reading themes'],
+  ['Tide Pro', 'Tip jar'],
+  ['Orbit Lifetime', 'Sky atlas'],
+]
+// Illustrative exchange rates for synthetic sales.
+const table: Record<string, number> = {
+  USD: 1,
+  EUR: 0.92,
+  GBP: 0.78,
+  SEK: 10.4,
+  HUF: 355,
+  CAD: 1.37,
+  AUD: 1.52,
+  JPY: 150,
+  NOK: 10.6,
+  BRL: 5.4,
+}
+const charges = ['USD', 'GBP', 'EUR', 'CAD', 'AUD', 'SEK', 'JPY', 'EUR', 'HUF', 'EUR', 'NOK', 'BRL']
 export function sample(from: string, to: string, now = new Date(), eventsFrom = from): Report {
   const result: Report = {
     apps,
     demo: true,
-    sales: { rows: [], dates: [], status: 'Synthetic sales reports' },
+    sales: { rows: [], dates: [], status: 'Synthetic sales reports', since: eventsFrom },
     analytics: { rows: [], status: 'Synthetic engagement reports' },
     events: [],
+    currencies: ['USD', 'EUR', 'GBP', 'SEK'],
+    rates: { day: shift(today(now), -1), table },
   }
   const current = today(now)
   for (let day = from; day <= to && day < current; day = shift(day, 1)) {
@@ -37,33 +50,64 @@ export function sample(from: string, to: string, now = new Date(), eventsFrom = 
     const wave =
       1 + 0.15 * Math.sin(age * 0.9 + 2) + 0.09 * Math.cos(age * 0.37) + (random() - 0.5) * 0.24
     apps.forEach(({ id }, i) => {
-      const base = [355, 215, 146, 91, 47][i]
+      const base = [38, 24, 15, 9, 5][i]
       const trend = 1 + [0.38, 0.22, -0.13, 0.37, -0.04][i] * Math.exp(-age / 29)
       const units = base * wave * trend * (0.85 + random() * 0.3)
       let total = 0
       territories.forEach((country, j) => {
-        const downloads = Math.round(units * share[j] * (0.78 + 0.44 * random()))
+        const downloads = Math.floor(units * share[j] + random())
         total += downloads
-        const purchases = Math.round(
-          downloads * [0.12, 0.15, 0.09, 0.085, 0.12][i] * (0.6 + random() * 0.8),
-        )
-        const refunds = Math.floor(purchases * 0.04 + random())
-        const subscriptions = Math.floor(purchases * 0.32)
-        const renewals = Math.floor(purchases * 0.43)
-        const currency = j === 5 ? 'SEK' : j === 1 ? 'GBP' : j === 2 || j === 7 ? 'EUR' : 'USD'
-        const price = [4.99, 3.99, 7.99, 2.99, 5.99][i] * (currency === 'SEK' ? 10 : 1)
-        result.sales.rows.push({
+        const charged = charges[j]
+        const row = (product: string) => ({
           app: id,
           day,
+          product,
           country,
-          currency,
-          downloads,
-          redownloads: Math.round(downloads * 0.18),
-          purchases,
-          subscriptions,
-          renewals,
-          refunds,
-          proceeds: Math.round((purchases - refunds) * price * 85) / 100,
+          currency: charged,
+          charged,
+          paid: 0,
+          proceeds: 0,
+          downloads: 0,
+          redownloads: 0,
+          purchases: 0,
+          subscriptions: 0,
+          renewals: 0,
+          refunds: 0,
+        })
+        if (downloads)
+          result.sales.rows.push({
+            ...row(''),
+            downloads,
+            redownloads: Math.floor(downloads * 0.18 + random()),
+          })
+        products[i].forEach((product, k) => {
+          const rate = [0.035, 0.03, 0.028, 0.03, 0.05][i] * (k ? 0.5 : 1)
+          const purchases = Math.floor(units * share[j] * rate + random())
+          const refunds = random() > 0.9985 ? 1 : 0
+          if (!purchases && !refunds) return
+          const dollars = [
+            [4.99, 1.99],
+            [7.99, 2.99],
+            [19.99, 1.99],
+            [3.99, 0.99],
+            [9.99, 2.99],
+          ][i][k]
+          const local = dollars * table[charged]
+          const price =
+            charged === 'JPY' || charged === 'HUF'
+              ? Math.round(local / 10) * 10
+              : Math.max(1, Math.round(local)) - 0.01
+          const plan = i === 1 && k === 1
+          const renewals = plan ? Math.round(purchases * 0.6) : 0
+          result.sales.rows.push({
+            ...row(product),
+            purchases,
+            refunds,
+            renewals,
+            subscriptions: plan ? purchases - renewals : 0,
+            paid: Math.round((purchases - refunds) * price * 100) / 100,
+            proceeds: Math.round((purchases - refunds) * price * 85) / 100,
+          })
         })
       })
       if (age >= 3)
@@ -75,30 +119,40 @@ export function sample(from: string, to: string, now = new Date(), eventsFrom = 
         })
     })
   }
-  const end = to >= current ? now.getTime() : Date.parse(to + 'T23:59:00Z')
-  for (let i = 0; i < 500; i++) {
-    const at = new Date(end - 60000 * (3 + i * 8 + Math.floor(i * i * 0.09)))
-    if (today(at) < eventsFrom) break
-    const app = String(sequence[i % sequence.length])
-    const kind = kinds[i % kinds.length]
-    const priced = ['purchase', 'subscription', 'renewal'].includes(kind)
-    const event: Activity = {
-      at: at.toISOString(),
-      app,
-      kind,
-      country: territories[i % 8],
-      detail: kind === 'purchase' ? 'Lifetime' : 'Plus monthly',
-      signedTime: kind === 'cancellation',
-    }
-    if (priced) {
-      event.amount = (
-        kind === 'purchase'
-          ? [24.99, 19.99, 24.99, 34.99, 39.99, 299, 3500, 24.99]
-          : [4.99, 3.99, 4.99, 6.99, 7.99, 59, 700, 4.99]
-      )[i % 8]
-      event.currency = ['USD', 'GBP', 'EUR', 'CAD', 'AUD', 'SEK', 'JPY', 'EUR'][i % 8]
-    }
-    result.events.push(event)
+  // Derive the feed from the same sales so that both views agree.
+  const sold = result.sales.rows.filter((r) => r.day >= eventsFrom && (r.purchases || r.refunds))
+  for (const [i, r] of sold.entries()) {
+    const at =
+      Date.parse(r.day + 'T09:00:00Z') + ((i * 7919) % 1260) * 60000 + ((i * 37) % 60) * 1000
+    const event = { app: r.app, country: r.country, detail: r.product }
+    for (let n = 0; n < r.purchases; n++)
+      result.events.push({
+        ...event,
+        at: new Date(at + n * 300000).toISOString(),
+        kind: n < r.subscriptions ? 'subscription' : r.renewals ? 'renewal' : 'purchase',
+        amount: Math.round((100 * r.paid) / (r.purchases - r.refunds || 1)) / 100,
+        currency: r.charged,
+      })
+    if (r.refunds) result.events.push({ ...event, at: new Date(at).toISOString(), kind: 'refund' })
+    if (r.subscriptions && i % 3 === 0)
+      result.events.push({
+        ...event,
+        at: new Date(at + 3600000).toISOString(),
+        kind: 'cancellation',
+        signedTime: true,
+      })
   }
+  if (to >= current)
+    for (const [i, minutes] of [18, 96, 205].entries())
+      result.events.push({
+        app: String(i),
+        at: new Date(now.getTime() - minutes * 60000).toISOString(),
+        kind: 'purchase',
+        country: territories[i],
+        detail: products[i][0],
+        amount: [4.99, 5.99, 17.99][i],
+        currency: charges[i],
+      })
+  result.events = result.events.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 500)
   return result
 }

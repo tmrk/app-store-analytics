@@ -39,11 +39,14 @@ try {
             ? countries.map((country, i) => ({
                 app: app.id,
                 day: '2026-10-10',
+                product: i ? 'Plus' : '',
                 country,
-                currency: 'GBP',
+                currency: i ? 'EUR' : 'SEK',
+                charged: i ? 'EUR' : 'SEK',
+                paid: 2,
                 downloads: i ? 1 : 1223,
-                purchases: 4,
-                proceeds: 12.15,
+                purchases: 1,
+                proceeds: i ? 1 : 10,
                 subscriptions: 2,
                 refunds: 0,
                 redownloads: 10,
@@ -53,6 +56,8 @@ try {
           status: 'One report',
         },
         analytics: { rows: [], status: 'Off' },
+        currencies: ['USD', 'SEK'],
+        rates: { day: '2026-10-09', table: { USD: 1, EUR: 0.5, SEK: 10 } },
       },
     })
   })
@@ -60,8 +65,16 @@ try {
   await page.getByRole('status', { name: 'Loading reports' }).waitFor()
   await page.getByText('1,234', { exact: true }).first().waitFor()
   assert(reports >= 2)
+  // 11 euro sales and one in kronor convert to a single total.
+  const total = () => page.locator('.metrics [aria-pressed=true] .figure').innerText()
+  assert.equal(await total(), '$23.00')
+  await page.getByRole('button', { name: 'USD', exact: true }).click()
+  await page.getByRole('button', { name: 'SEK', exact: true }).click()
+  assert.match(await total(), /230\.00$/)
+  assert.equal(await page.locator('.sales .event').count(), 8)
+  assert.equal(await page.locator('.recent').count(), 0)
   assert.equal(await page.locator('.territory').count(), 8)
-  await page.getByRole('button', { name: 'All 12' }).click()
+  await page.locator('.territories').getByRole('button', { name: 'All 12' }).click()
   assert.equal(await page.locator('.territory').count(), 12)
   assert.equal(await page.getByText('Demo', { exact: true }).count(), 0)
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('1234')), false)

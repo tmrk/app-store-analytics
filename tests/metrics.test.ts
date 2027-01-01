@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isDay, shift, span, today } from '../shared/dates'
 import { sample } from '../src/demo'
-import { change, dateRange, summary } from '../src/metrics'
+import { change, dateRange, exchange, money, summary } from '../src/metrics'
 
 test('Pacific days survive daylight saving and leap years', () => {
   assert.equal(today(new Date('2026-03-08T07:59Z')), '2026-03-07')
@@ -28,7 +28,59 @@ test('unreported days are gaps, reported days can be zero', () => {
   assert.equal(change(2, 0), null)
   assert.equal(change(1, 2), -50)
 })
-test('proceeds respect app and currency, counts span currencies, conversion is weighted', () => {
+test('small amounts keep their cents and currencies convert through dollars', () => {
+  const rates = { day: '2026-01-01', table: { USD: 1, EUR: 0.5, SEK: 10 } }
+  assert.equal(exchange(10, 'EUR', 'SEK', rates), 200)
+  assert.equal(exchange(10, 'EUR', 'EUR', null), 10)
+  assert.equal(exchange(10, 'EUR', 'GBP', rates), null)
+  assert.equal(money(4.2, 'USD'), '$4.20')
+  assert.equal(money(4321.6, 'USD'), '$4,322')
+  assert.match(money(1250.4, 'HUF', true), /1,250$/)
+})
+test('sales add up by product and a currency without a rate is reported', () => {
+  const data = sample('2026-01-01', '2026-01-02')
+  const row = {
+    ...data.sales.rows[0],
+    day: '2026-01-02',
+    app: '0',
+    product: 'Plus',
+    downloads: 0,
+    purchases: 1,
+    refunds: 0,
+    paid: 10,
+    proceeds: 8,
+  }
+  data.rates = { day: '2026-01-01', table: { USD: 1, EUR: 0.5 } }
+  data.sales.rows = [
+    { ...row, currency: 'USD', charged: 'USD' },
+    { ...row, currency: 'EUR', charged: 'EUR' },
+    { ...row, currency: 'AED', charged: 'AED' },
+    { ...row, currency: 'USD', product: 'Extra', purchases: 0, refunds: 1, proceeds: -3 },
+    { ...row, currency: 'USD', day: '2026-01-01', proceeds: 100 },
+  ]
+  const result = summary(data, '2026-01-02', '2026-01-02', '', 'USD')
+  assert.equal(result.metric('proceeds').value, 21)
+  assert.deepEqual(result.missing, ['AED'])
+  assert.deepEqual(result.products, [
+    { app: '0', name: 'Plus', units: 3, refunds: 0, proceeds: 24 },
+    { app: '0', name: 'Extra', units: 0, refunds: 1, proceeds: -3 },
+  ])
+  assert.equal(result.lines.length, 4)
+})
+test('long periods group into weeks without losing a day', () => {
+  const data = sample('2025-01-01', '2025-04-10')
+  const { value, current } = summary(data, '2025-01-01', '2025-04-10', '', 'USD').metric(
+    'downloads',
+  )
+  assert.equal(current.length, 15)
+  assert.deepEqual([current[0].day, current[0].end], ['2025-01-01', '2025-01-02'])
+  assert.deepEqual([current[14].day, current[14].end], ['2025-04-04', '2025-04-10'])
+  assert.equal(
+    current.reduce((n, p) => n + p.value!, 0),
+    value,
+  )
+})
+test('proceeds convert every currency, counts span currencies, conversion is weighted', () => {
   const data = sample('2025-01-01', '2025-01-04')
   data.analytics.rows = [
     { app: '0', day: '2025-01-03', downloads: 10, impressions: 50 },
@@ -41,8 +93,9 @@ test('proceeds respect app and currency, counts span currencies, conversion is w
     result.metric('downloads').value,
     rows.reduce((s, r) => s + r.downloads, 0),
   )
-  assert.equal(
-    result.metric('proceeds').value,
-    rows.filter((r) => r.currency === 'GBP').reduce((s, r) => s + r.proceeds, 0),
+  const expected = rows.reduce(
+    (s, r) => s + (r.proceeds / data.rates!.table[r.currency]) * data.rates!.table.GBP,
+    0,
   )
+  assert(Math.abs(result.metric('proceeds').value! - expected) < 1e-4)
 })

@@ -1,6 +1,6 @@
 # App Store Analytics
 
-A self-hosted dashboard for a portfolio of iOS apps. See which apps drove a change in downloads or estimated proceeds. Open an app to check its territories and recent purchases. No analytics SDK is required.
+A self-hosted dashboard for a portfolio of iOS apps. See the total earned and each app's share of it. Every sale lists the product, the territory and the amount, so small portfolios stay readable. Open an app to compare its products. No analytics SDK is required.
 
 ![Portfolio overview with synthetic data, showing downloads by day and a ranked list of apps](docs/overview.png)
 
@@ -27,13 +27,13 @@ The button publishes a **public synthetic demo**. Keep production credentials an
 
 ## Reading the numbers
 
-| Source                                    | What it tells you                                                                                                       | Timing                                         |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| [Sales and Trends](docs/sales.md)         | First downloads, purchases and estimated proceeds in the reported currency. Also covers refunds and subscription units. | Daily, Pacific time                            |
-| [Server Notifications V2](docs/events.md) | Purchases and subscription changes, including when a customer turns off renewal                                         | Timestamped events, subject to delivery delays |
-| [Analytics Reports](docs/analytics.md)    | Estimated first-time downloads per impression for matched report dates                                                  | UTC, normally several days behind              |
+| Source                                    | What it tells you                                                                                                | Timing                                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| [Sales and Trends](docs/sales.md)         | First downloads, individual sales and estimated proceeds by product. Also covers refunds and subscription units. | Daily, Pacific time                            |
+| [Server Notifications V2](docs/events.md) | Purchases and subscription changes, including when a customer turns off renewal                                  | Timestamped events, subject to delivery delays |
+| [Analytics Reports](docs/analytics.md)    | Estimated first-time downloads per impression for matched report dates                                           | UTC, normally several days behind              |
 
-A notification never increases a daily total. Missing report dates stay blank. Proceeds are estimates until Apple settles them. Changing currency selects a different set of reported proceeds without applying exchange rates.
+A notification never increases a daily total. Missing report dates stay blank. Proceeds are estimates until Apple settles them. Totals convert every reported currency using [daily reference rates](docs/sales.md#currencies). Apple pays at its own rates.
 
 ## Run privately
 

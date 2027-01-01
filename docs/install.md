@@ -21,7 +21,7 @@ The browser check uses Chromium at `/usr/bin/chromium`. Set `CHROMIUM` to an alt
 2. In Workers & Pages choose a unique prefix. Check that Worker names ending in `-dashboard`, `-inbox` and `-importer` under that prefix are unused. Check DNS and Worker routes for the proposed dashboard hostname. Leave existing sites and wildcard routes alone.
 3. In Storage & databases, create a D1 database named with that prefix followed by `-reports`. Copy its database ID. Keep the database separate from every other instance.
 4. In Cloudflare Zero Trust, configure a [login method](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) such as one-time PIN. Under Access controls, add a self-hosted application for the exact dashboard hostname. Leave the path blank to cover all paths. Set one Allow policy with an Emails include rule containing only your address. Check that no other policy applies. Use RS256 and a short session. Copy the application audience tag (AUD) and the team name before `.cloudflareaccess.com`.
-5. Copy the [settings template](config.example.json) outside the checkout. Use the hostname without a scheme or trailing slash. Enter the same email address as the Access rule. Keep `mode` set to `demo`.
+5. Copy the [settings template](config.example.json) outside the checkout. Use the hostname without a scheme or trailing slash. Enter the same email address as the Access rule. Keep `mode` set to `demo`. List the display currencies with the default first.
 
 ```sh
 umask 077
@@ -50,9 +50,9 @@ Check the following before enabling Apple data.
 
 ## Connect Apple
 
-Follow [Sales and Trends](sales.md) to create the dedicated reporting key. Secure the file with `chmod 600`. Merge the [live fields](live.example.json) into the same private JSON object. Preserve the existing Access fields. Set `mode` to `live` and use the absolute path to the downloaded key. Add one entry per app. Optionally add an Analytics Reports [request](analytics.md) to each entry.
+Follow [Sales and Trends](sales.md) to create the dedicated reporting key. Secure the file with `chmod 600`. Merge the [live fields](live.example.json) into the same private JSON object. Preserve the existing Access fields. Set `mode` to `live` and use the absolute path to the downloaded key. To keep the key off this computer, omit `keyFile`, `keyId`, `issuer` and `vendor`, then [add them in Cloudflare](sales.md#connect-a-reporting-key). Add one entry per app. Optionally add an Analytics Reports [request](analytics.md) to each entry.
 
-For notifications, enter the account’s workers.dev subdomain label in `subdomain`. Omit that field to skip the inbox. Run the same reviewed release command again. The reporting Worker now runs every ten minutes. The optional analytics schedule runs five minutes later. Check Data sources in Preferences after the first scheduled import. Compare a published day with the [sales calculations](sales.md#check-the-figures). Confirm that Demo has disappeared.
+For notifications, enter the account’s workers.dev subdomain label in `subdomain`. Omit that field to skip the inbox. Run the same reviewed release command again. The reporting Worker now runs every two minutes. The optional analytics schedule runs five minutes later. Check Data sources in Preferences after the first scheduled import. Compare a published day with the [sales calculations](sales.md#check-the-figures). Confirm that Demo has disappeared.
 
 Connect [notifications](events.md) only after inspecting the inbox endpoint. It uses the address `https://<prefix>-inbox.<subdomain>.workers.dev/notifications`. Leave existing notification consumers in place. Check the first genuine event against Apple’s records. Avoid publishing screenshots of the connected instance.
 
