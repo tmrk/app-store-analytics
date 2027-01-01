@@ -8,8 +8,13 @@ export interface App {
 export interface Daily {
   day: string
   app: string
+  /** The title of an In-App Purchase, or empty for the app itself. */
+  product: string
   country: string
   currency: string
+  /** What customers paid, in their own currency. */
+  paid: number
+  charged: string
   downloads: number
   redownloads: number
   purchases: number
@@ -34,10 +39,17 @@ export interface Activity {
   currency?: string
   country?: string
 }
+/** Units of each currency per US dollar. */
+export interface Rates {
+  day: string
+  table: Record<string, number>
+}
 export interface Report {
   apps: Pick<App, 'id' | 'name'>[]
-  sales: { rows: Daily[]; dates: string[]; status: string }
+  sales: { rows: Daily[]; dates: string[]; status: string; since?: string }
   analytics: { rows: Engagement[]; status: string }
   events: Activity[]
+  currencies: string[]
+  rates: Rates | null
   demo?: boolean
 }

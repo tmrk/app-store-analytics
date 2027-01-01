@@ -58,6 +58,7 @@ const settings = dry
     }
   : JSON.parse(readFileSync(privatePath(input), 'utf8'))
 const { prefix, host, team, audience, email, account, database, subdomain, mode, apps } = settings
+const { currencies = ['USD', 'EUR', 'GBP'] } = settings
 assert(['demo', 'live'].includes(mode), 'Choose demo or live')
 assert(
   typeof prefix === 'string' && /^[a-z][a-z0-9-]{2,40}$/.test(prefix),
@@ -74,6 +75,12 @@ assert(
 assert(
   /^[a-f0-9]{32}$/.test(account) && /^[\da-f-]{36}$/.test(database),
   'Check account and D1 identifiers',
+)
+assert(
+  Array.isArray(currencies) &&
+    currencies.length &&
+    currencies.every((c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c)),
+  'Check the display currencies',
 )
 const live = mode === 'live'
 if (live) {
@@ -134,7 +141,15 @@ try {
       assets: { directory: resolve('dist'), binding: 'ASSETS', run_worker_first: true },
       routes: [{ pattern: host, custom_domain: true }],
     },
-    { HOST: host, TEAM: team, AUDIENCE: audience, EMAIL: email, MODE: mode, APPS: portfolio },
+    {
+      HOST: host,
+      TEAM: team,
+      AUDIENCE: audience,
+      EMAIL: email,
+      MODE: mode,
+      APPS: portfolio,
+      CURRENCIES: JSON.stringify(currencies),
+    },
   )
   if (live) {
     if (subdomain)
@@ -146,25 +161,25 @@ try {
           APPS: JSON.stringify(apps.map(({ id, bundle }) => ({ id, bundle }))),
         },
       )
-    const key = dry ? 'test' : readFileSync(privatePath(settings.keyFile), 'utf8')
-    if (!dry)
+    // Without a key file, keep the APPLE secrets already stored in Cloudflare.
+    const credentials = dry
+      ? { APPLE_KEY: 'test', APPLE_KEY_ID: 'test', APPLE_ISSUER: 'test', APPLE_VENDOR: 'test' }
+      : settings.keyFile
+        ? {
+            APPLE_KEY: readFileSync(privatePath(settings.keyFile), 'utf8'),
+            APPLE_KEY_ID: settings.keyId,
+            APPLE_ISSUER: settings.issuer,
+            APPLE_VENDOR: settings.vendor,
+          }
+        : {}
+    if (settings.keyFile)
       assert(
-        key.includes('PRIVATE KEY') && settings.keyId && settings.issuer && settings.vendor,
+        credentials.APPLE_KEY.includes('PRIVATE KEY') && Object.values(credentials).every(Boolean),
         'Check reporting credentials',
       )
-    const crons = ['*/10 * * * *']
+    const crons = ['*/2 * * * *']
     if (dry || apps.some((a) => a.request)) crons.push('5-59/10 * * * *')
-    add(
-      'importer',
-      { triggers: { crons } },
-      {
-        APPLE_KEY: key,
-        APPLE_KEY_ID: settings.keyId || 'test',
-        APPLE_ISSUER: settings.issuer || 'test',
-        APPLE_VENDOR: settings.vendor || 'test',
-        APPS: portfolio,
-      },
-    )
+    add('importer', { triggers: { crons } }, { ...credentials, APPS: portfolio })
   }
   const wrangler = resolve('node_modules/.bin/wrangler')
   function deploy(worker, simulate) {

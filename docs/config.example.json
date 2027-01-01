@@ -6,5 +6,6 @@
   "host": "<dashboard-hostname>",
   "team": "<access-team-name>",
   "audience": "<access-application-aud>",
-  "email": "<authorised-address>"
+  "email": "<authorised-address>",
+  "currencies": ["USD", "EUR", "GBP"]
 }

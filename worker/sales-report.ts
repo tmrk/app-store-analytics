@@ -22,14 +22,16 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
     return index
   }
 
-  const product = column('product type identifier')
+  const productType = column('product type identifier')
   const appleId = column('apple identifier')
   const sku = column('sku')
+  const title = column('title')
   const parent = column('parent identifier')
   const begin = column('begin date')
   const end = column('end date')
   const territory = column('country code')
   const proceedsCurrency = column('currency of proceeds')
+  const customerCurrency = column('customer currency')
   const quantity = column('units')
   const price = column('customer price')
   const proceeds = column('developer proceeds')
@@ -47,21 +49,26 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
     if (values[begin] !== expected || values[end] !== expected || values.length < fields.length) {
       throw new Error('Incomplete or unexpected daily report')
     }
-    const type = values[product]
+    const type = values[productType]
     if (excluded.has(type)) continue
     const app = values[parent] ? bySku.get(values[parent]) : values[appleId]
     if (!app || !ids.has(app)) continue
     if (!values[parent] && bySku.get(values[sku]) !== app) throw new Error('Check the app SKU')
 
     const units = decimal(values[quantity])
-    const paid = decimal(values[price]) > 0
+    // Apple can sign the price as well as the units on a refund.
+    const each = Math.abs(decimal(values[price]))
+    const paid = units > 0 && each > 0
     const perUnit = decimal(values[proceeds])
     const country = values[territory]
     const currency = values[proceedsCurrency]
+    const charged = values[customerCurrency]
+    const product = values[parent] ? values[title].trim().slice(0, 120) || values[sku] : ''
     if (
       !Number.isSafeInteger(units) ||
       !/^[A-Z]{2}$/.test(country) ||
-      !/^[A-Z]{3}$/.test(currency)
+      !/^[A-Z]{3}$/.test(currency) ||
+      !/^[A-Z]{3}$/.test(charged)
     ) {
       throw new Error('Invalid sales row')
     }
@@ -70,14 +77,17 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
       partial = true
       continue
     }
-    const key = app + ':' + country + ':' + currency
+    const key = JSON.stringify([app, product, country, currency, charged])
     let row = rows.get(key)
     if (!row) {
       row = {
         day,
         app,
+        product,
         country,
         currency,
+        paid: 0,
+        charged,
         downloads: 0,
         redownloads: 0,
         purchases: 0,
@@ -90,7 +100,9 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
     }
     // Accumulate in hundredths, matching the precision of the report.
     row.proceeds += Math.round(perUnit * 100) * units
-    if (!Number.isSafeInteger(row.proceeds)) throw new Error('Proceeds exceed the supported range')
+    row.paid += Math.round(each * 100) * units
+    if (!Number.isSafeInteger(row.proceeds) || !Number.isSafeInteger(row.paid))
+      throw new Error('Proceeds exceed the supported range')
     if (units < 0) {
       if (values[bundle] !== 'CMB-C') row.refunds -= units
       continue
@@ -102,6 +114,9 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
     if (kind === 'new') row.subscriptions += units
     if (kind === 'renew' || kind === 'renewal') row.renewals += units
   }
-  for (const row of rows.values()) row.proceeds /= 100
+  for (const row of rows.values()) {
+    row.proceeds /= 100
+    row.paid /= 100
+  }
   return { rows: [...rows.values()], partial }
 }

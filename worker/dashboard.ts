@@ -2,7 +2,8 @@ import type { App } from '../shared/model'
 import { isDay, span } from '../shared/dates'
 import { allowed, type Access } from './access'
 import { readEvents } from './events'
-import { readSales } from './sales'
+import { firstSale, readSales } from './sales'
+import { readRates } from './rates'
 import { readAnalytics } from './analytics'
 
 interface Env extends Access {
@@ -10,6 +11,7 @@ interface Env extends Access {
   DB: D1Database
   APPS?: string
   MODE?: string
+  CURRENCIES?: string
 }
 function protect(response: Response) {
   const out = new Response(response.body, response)
@@ -46,15 +48,25 @@ async function handle(request: Request, env: Env) {
     )
       return new Response(null, { status: 400 })
     if (pathname === '/api/events') return Response.json(await readEvents(env.DB, from, to, apps))
-    const [sales, analytics] = await Promise.all([
+    const [sales, analytics, rates, since] = await Promise.all([
       readSales(env.DB, from, to, apps),
       readAnalytics(env.DB, from, to, apps),
+      readRates(env.DB),
+      searchParams.has('since') ? firstSale(env.DB, apps) : undefined,
     ])
-    return Response.json({ apps: apps.map(({ id, name }) => ({ id, name })), sales, analytics })
+    return Response.json({
+      apps: apps.map(({ id, name }) => ({ id, name })),
+      sales: { ...sales, since },
+      analytics,
+      rates,
+      currencies: env.CURRENCIES ? JSON.parse(env.CURRENCIES) : ['USD', 'EUR', 'GBP'],
+    })
   }
   if (
     pathname !== '/' &&
-    !/^\/(?:assets\/[\w.-]+|manifest\.webmanifest|notices\.txt|mark\.svg|icon-(?:192|512)\.png)$/.test(pathname)
+    !/^\/(?:assets\/[\w.-]+|manifest\.webmanifest|notices\.txt|mark\.svg|icon-(?:192|512)\.png)$/.test(
+      pathname,
+    )
   )
     return new Response(null, { status: 404 })
   return env.ASSETS.fetch(new Request(request.url))

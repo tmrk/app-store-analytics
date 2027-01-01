@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib'
 import { jwtVerify } from 'jose'
 import { databaseFor } from './database'
 import { parseSales } from '../worker/sales-report'
-import { readSales, sync } from '../worker/sales'
+import { firstSale, readSales, sync } from '../worker/sales'
 
 const apps = [
   { id: '1', name: 'Sample', sku: 'demo', bundle: 'example.one' },
@@ -26,6 +26,8 @@ const header = [
   'CMB',
   'Begin Date',
   'End Date',
+  'Title',
+  'Customer Currency',
 ].join('\t')
 
 function report(...lines: string[]) {
@@ -33,7 +35,12 @@ function report(...lines: string[]) {
     '\uFEFF' +
     header +
     '\r\n' +
-    lines.map((line) => line.replaceAll('|', '\t') + '\t03/08/2026\t03/08/2026\r\n').join('')
+    lines
+      .map((line) => {
+        const [sku, , , , , currency] = line.split('|')
+        return [...line.split('|'), '03/08/2026', '03/08/2026', sku, currency].join('\t') + '\r\n'
+      })
+      .join('')
   )
 }
 
@@ -58,24 +65,35 @@ test('daily sales preserve territory and proceeds currency, including credits an
     apps,
   )
   assert.equal(partial, false)
-  assert.equal(rows.length, 4)
+  assert.equal(rows.length, 6)
   assert.deepEqual(rows[0], {
     app: '1',
     day,
+    product: '',
     country: 'GB',
     currency: 'GBP',
+    charged: 'GBP',
     downloads: 5,
     redownloads: 6,
-    refunds: 2,
-    subscriptions: 7,
-    renewals: 2,
-    purchases: 7,
-    proceeds: 5.6,
+    refunds: 0,
+    subscriptions: 0,
+    renewals: 0,
+    purchases: 5,
+    paid: 3.96,
+    proceeds: 2.8,
   })
-  assert.equal(rows[1].app, '2')
-  assert.equal(rows[1].downloads, 3)
-  assert.equal(rows[2].country, 'US')
-  assert.equal(rows[3].currency, 'EUR')
+  // Each product keeps its own count, customer price and proceeds.
+  const [, coins, annual, second, american, euro] = rows
+  assert.deepEqual(
+    [coins.product, coins.refunds, coins.paid, coins.proceeds],
+    ['coins', 2, -1.98, -1.4],
+  )
+  assert.deepEqual([annual.product, annual.purchases, annual.subscriptions], ['annual', 2, 7])
+  assert.deepEqual([annual.renewals, annual.paid, annual.proceeds], [2, 5.98, 4.2])
+  assert.equal(second.app, '2')
+  assert.equal(second.downloads, 3)
+  assert.equal(american.country, 'US')
+  assert.equal(euro.currency, 'EUR')
 })
 
 test('incomplete files and wrong dates fail without producing partial totals', () => {
@@ -174,6 +192,48 @@ test('unavailable days stay unknown and throttling pauses the backfill', async (
   const result = await readSales(env.DB, '2026-03-07', day, apps)
   assert.deepEqual(result.dates, [])
   assert.match(result.status, /limited/)
+})
+
+test('a day without sales counts as zero once Apple has had time to publish', async (t) => {
+  let now = Date.parse('2026-03-10T02:00:00Z')
+  t.mock.method(Date, 'now', () => now)
+  const { sqlite, env } = database()
+  t.after(() => sqlite.close())
+  let detail = 'There were no sales for the date specified.'
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ errors: [{ code: 'NOT_FOUND', detail }] }, { status: 404 }),
+  )
+  const read = () => readSales(env.DB, day, day, apps)
+  await sync(env)
+  assert.deepEqual((await read()).dates, [])
+  // Ask for the same day again once it is three days old.
+  now += 2 * 86400_000
+  const again = async () => {
+    sqlite.exec("UPDATE sales_reports SET due = 9e12 WHERE day <> '" + day + "'")
+    sqlite.exec("UPDATE sales_reports SET due = 0 WHERE day = '" + day + "'")
+    for (const later of ['2026-03-09', '2026-03-10'])
+      sqlite
+        .prepare(
+          "INSERT OR REPLACE INTO sales_reports SELECT ?, portfolio, NULL, 0, 9e12, 'missing' FROM sales_reports WHERE day = ?",
+        )
+        .run(later, day)
+    await sync(env)
+  }
+  detail = 'Report is not available yet.'
+  await again()
+  assert.deepEqual((await read()).dates, [])
+  detail = 'There were no sales for the date specified.'
+  await again()
+  const result = await read()
+  assert.deepEqual([result.dates, result.rows], [[day], []])
+  assert.equal(await firstSale(env.DB, apps), undefined)
+})
+
+test('the importer waits for a key before claiming any work', async (t) => {
+  const { sqlite, env } = database()
+  t.after(() => sqlite.close())
+  await sync({ ...env, APPLE_KEY: undefined })
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM sales_reports').get()!.n, 0)
 })
 
 test('overlapping jobs reserve distinct dates and credentials stay on the reporting endpoint', async (t) => {

@@ -20,7 +20,7 @@ const config = {
   TEAM: 'example',
   AUDIENCE: 'test-app',
   EMAIL: 'reader@example.org',
-  DB: databaseFor('0001_sales', '0002_events', '0003_analytics').DB,
+  DB: databaseFor('0001_sales', '0002_events', '0003_analytics', '0004_rates').DB,
   MODE: 'demo',
   ASSETS: { fetch: async () => new Response('asset') } as unknown as Fetcher,
 }

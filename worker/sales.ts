@@ -11,6 +11,13 @@ interface SalesEnv extends AppleCredentials {
   APPS?: string
 }
 
+/** Apple answers 404 both for a day without sales and for a report it has yet to publish. */
+async function withoutSales(response: Response) {
+  if (Number(response.headers.get('Content-Length')) > 16384) return false
+  const text = (await response.text()).slice(0, 16384)
+  return /\bno sales\b/i.test(text)
+}
+
 const hour = 3600
 const maxBytes = 8 * 1024 * 1024
 
@@ -78,7 +85,7 @@ async function unpack(response: Response) {
 }
 
 export async function sync(env: SalesEnv) {
-  if (!env.APPLE_VENDOR || !env.APPS) return
+  if (!env.APPLE_KEY || !env.APPLE_VENDOR || !env.APPS) return
   const apps: App[] = JSON.parse(env.APPS)
   if (!apps.length) return
   const now = Math.floor(Date.now() / 1000)
@@ -110,8 +117,11 @@ export async function sync(env: SalesEnv) {
       redirect: 'manual',
       signal: AbortSignal.timeout(30000),
     })
+    // Apple can give the same reply before a report is ready, so wait for two days.
+    if (response.status === 404 && age > 2 && (await withoutSales(response)))
+      return finish('ready', (age <= 7 ? 24 : 720) * hour, '[]')
     if (response.status !== 200) {
-      await response.body?.cancel()
+      if (!response.bodyUsed) await response.body?.cancel()
       if (response.status === 404)
         return finish('missing', (age <= 2 ? 2 : age <= 7 ? 24 : 336) * hour)
       if (response.status === 429) {
@@ -139,6 +149,15 @@ const warnings: Record<string, string> = {
   invalid: 'A report could not be read. Check the app SKUs and report format.',
   unavailable: 'A report failed to download. The import will retry automatically.',
   partial: 'Proceeds exclude adjustments with zero units.',
+}
+
+/** Find the first day with any activity, ignoring empty reports from before launch. */
+export async function firstSale(db: D1Database, apps: App[]) {
+  const row = await db
+    .prepare("SELECT min(day) AS day FROM sales_reports WHERE portfolio = ? AND summary <> '[]'")
+    .bind(portfolio(apps))
+    .first<{ day: string | null }>()
+  return row?.day ?? undefined
 }
 
 export async function readSales(db: D1Database, from: string, to: string, apps: App[]) {
