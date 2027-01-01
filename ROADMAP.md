@@ -8,7 +8,7 @@ Read AGENTS.md before making changes. Use Node.js 22.19 or later. Keep operation
 - Synthetic sales tests cover missing days and corrections. The local Workers runtime imported a simulated gzip report into D1. Conversion tests use matching UTC dates and include checksums and correction handling.
 - A temporary certificate authority signed synthetic notifications for the local runtime. Tests cover invalid signatures and duplicate deliveries. The verifier uses offline certificate validation.
 - The private build has been exercised with simulated Access keys and partial reports. A browser check confirms that an expired session clears report data. The release dry run compiles the Workers and applies the migrations to local D1.
-- The mobile interface is being revised. Repeat the browser checks and review the rendered phone and desktop screenshots before publication.
+- Browser checks cover five widths from 320 to 1,366 pixels, with accessibility scans at 390 and 1,366. They exercise touch and keyboard selection, long date ranges and the territory list. Phone and desktop screenshots were reviewed in light and dark modes using Chromium. Safari on an iPhone has not been tested.
 
 ## Deployment still required
 
