@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
 })
 try {
-  for (const width of [390, 320, 768, 1024, 1366]) {
+  const inspect = async (width) => {
     const context = await browser.newContext({
       viewport: { width, height: width > 900 ? 960 : 844 },
       timezoneId: 'UTC',
@@ -28,6 +28,12 @@ try {
     await page.waitForTimeout(300)
     const check = async () =>
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    assert(await page.getByText('Demo', { exact: true }).isVisible())
+    const chart = await page.evaluate(() => ({
+      drawn: Number(document.querySelector('.plot line').getAttribute('x2')) + 38,
+      width: document.querySelector('.plot').clientWidth,
+    }))
+    assert.equal(chart.drawn, chart.width)
     if (width === 320 || width === 768)
       await page.screenshot({ path: 'test-results/store-' + width + '.png' })
     if ([1366, 390].includes(width)) {
@@ -41,33 +47,67 @@ try {
       await button(/est. proceeds/i)
         .first()
         .click()
-      assert.equal(await page.locator('.chartTitle span').innerText(), 'Proceeds / day')
+      assert.equal(
+        await page.locator('.metrics [aria-pressed=true] .name').innerText(),
+        'Est. proceeds',
+      )
+      const total = await page.locator('.track .value').first().innerText()
       await page.getByRole('slider').focus()
       await page.keyboard.press('ArrowRight')
       assert.equal(await page.getByRole('slider').getAttribute('aria-valuenow'), '2')
-      assert.equal(await page.locator('.spark i').count(), 5)
+      assert.notEqual(await page.locator('.track .value').first().innerText(), total)
+      await page.keyboard.press('Escape')
+      assert.equal(await page.locator('.track .value').first().innerText(), total)
+      if (width === 390) {
+        const area = await page.getByRole('slider').boundingBox()
+        await page.touchscreen.tap(area.x + area.width * 0.6, area.y + area.height / 2)
+        assert(Number(await page.getByRole('slider').getAttribute('aria-valuenow')) > 12)
+        assert.equal(
+          await page.getByRole('slider').evaluate((el) => getComputedStyle(el).outlineStyle),
+          'none',
+        )
+        await page.waitForTimeout(200)
+        await page.screenshot({ path: 'test-results/detail-390.png' })
+        assert.notEqual(await page.locator('.track .value').first().innerText(), total)
+        await page.keyboard.press('Escape')
+      }
       await page.getByTitle('Compare previous period').click()
       assert.equal(await page.locator('.metrics .delta').count(), 0)
+      assert.equal(await page.getByTitle('Compare previous period').innerText(), 'Compare')
       await button(/Summit/)
         .first()
         .click()
       assert.equal(await page.locator('h1').innerText(), 'Summit')
       await button('Last 30 days').click()
+      await button('Last 180 days').click()
+      assert(await page.locator('.trend').first().isVisible())
+      await check()
+      await button('Last 180 days').click()
       await button('Last 7 days').click()
       await page.locator('.performance').waitFor()
+      await page.screenshot({ path: 'test-results/week-' + width + '.png' })
       await button('Last 7 days').click()
       await page.locator('input').first().fill('2025-03-08')
       await page.locator('input').last().fill('2025-03-08')
       await button('Apply dates').click()
       await page.locator('.performance').waitFor()
       await check()
+      await page.screenshot({ path: 'test-results/app-' + width + '.png' })
       await button('Preferences').click()
+      const lines = page.locator('dialog .option > svg:first-child')
+      const edges = await lines.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().x))
+      assert.deepEqual(edges, [edges[0], edges[0]])
       await page.getByLabel('Proceeds currency').selectOption('EUR')
       await page.getByLabel('Activity time zone').selectOption('UTC')
       await page.keyboard.press('Escape')
       assert.match(await page.locator('.tools').innerText(), /EUR/)
       await button('Activity').first().click()
       await page.screenshot({ path: 'test-results/activity-' + width + '.png' })
+      const audit = await new AxeBuilder({ page }).analyze()
+      assert.deepEqual(
+        audit.violations.map((v) => [v.id, v.nodes[0].target]),
+        [],
+      )
       await page.getByLabel('Filter activity').selectOption('refund')
       await page.locator('.event').first().waitFor({ timeout: 4000 })
       assert.match(await page.locator('.event').first().innerText(), /Refund/)
@@ -80,6 +120,16 @@ try {
     assert.deepEqual(errors, [])
     await context.close()
   }
+  // Two groups keep the run short without starving the animation timers.
+  const groups = [
+    [390, 320, 768],
+    [1366, 1024],
+  ]
+  await Promise.all(
+    groups.map(async (widths) => {
+      for (const width of widths) await inspect(width)
+    }),
+  )
 } finally {
   await browser.close()
   await server.close()

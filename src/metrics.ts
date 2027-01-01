@@ -29,8 +29,14 @@ export const format = (n: number | null, m: Metric, currency: string) =>
       : m === 'conversion'
         ? number(n) + '%'
         : number(n)
-export const shortDate = (day: string) =>
-  new Date(day).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const calendar = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+})
+export const shortDate = (day: string) => calendar.format(new Date(day))
+export const dateRange = (from: string, to: string) =>
+  calendar.formatRange(new Date(from), new Date(to)).replace(/^(\d+)\s–\s/, '$1–')
 export function change(n: number | null, prev: number | null) {
   if (n === null || prev === null || prev <= 0) return null
   return Math.round((1000 * (n - prev)) / prev) / 10

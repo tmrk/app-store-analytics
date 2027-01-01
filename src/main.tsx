@@ -1,8 +1,6 @@
 import { render, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import {
-  ArrowRight,
-  CalendarDays,
   ChevronDown,
   ChevronRight,
   Settings2,
@@ -17,13 +15,21 @@ import {
   LayoutGrid,
   Activity as Pulse,
   Info,
-  Globe,
-  Clock3,
 } from 'lucide-preact'
 import type { Activity, Report } from '../shared/model'
 import { shift, span, today } from '../shared/dates'
-import { Chart, Spark } from './chart'
-import { change, summary, labels, type Metric, shortDate, money, format, number } from './metrics'
+import { Chart } from './chart'
+import {
+  change,
+  dateRange,
+  format,
+  labels,
+  money,
+  number,
+  shortDate,
+  summary,
+  type Metric,
+} from './metrics'
 import { loadReport, feed } from './api'
 import './style.css'
 
@@ -99,8 +105,16 @@ function Delta({ value, reverse = false }: { value: number | null; reverse?: boo
   if (value === null) return null
   return (
     <span class={'delta ' + (value === 0 ? '' : value < 0 !== reverse ? 'loss' : 'gain')}>
-      {value > 0 ? '+' : ''}
-      {number(value)}%
+      {value > 0 ? '+' : value < 0 ? '−' : ''}
+      {number(Math.abs(value))}%
+    </span>
+  )
+}
+function Share({ value, of }: { value: number | null; of: number | null }) {
+  const part = value && of && of > 0 ? Math.max(0, Math.min(1, value / of)) : 0
+  return (
+    <span class="share" aria-hidden="true">
+      <i style={{ width: 100 * part + '%' }} />
     </span>
   )
 }
@@ -131,7 +145,7 @@ function Feed({
   })
   const dates = events.map((e) => date.format(new Date(e.at)))
   return (
-    <div>
+    <div class={full ? 'feed full' : 'feed'}>
       {!events.length && <p>No events in this period.</p>}
       {events.map((e, index) => {
         const i = data.apps.findIndex((a) => a.id === e.app)
@@ -152,7 +166,7 @@ function Feed({
               <div>
                 {e.currency && e.amount !== undefined ? (
                   <strong>
-                    {money(e.amount, e.currency, true)} {e.currency}
+                    {money(e.amount, e.currency, true)} <span class="code">{e.currency}</span>
                   </strong>
                 ) : e.kind === 'refund' ? (
                   <small>Amount unavailable</small>
@@ -181,7 +195,7 @@ function PeriodPicker({ period, apply }: { period: Period; apply: (v: Period) =>
     <>
       {[7, 14, 30, 90, 180].map((days) => (
         <button class="option" onClick={() => apply(preset(days))}>
-          Last {days} days{days === period.days && <Check size={18} />}
+          Last {days} days{days === period.days && <Check class="end" size={18} />}
         </button>
       ))}
       <p>Presets end yesterday (PT). Activity includes today.</p>
@@ -225,8 +239,8 @@ function Dashboard() {
   const [modal, open] = useState('')
   const [activity, page] = useState(false)
   const [filter, kind] = useState('')
+  const [everywhere, expand] = useState(false)
   const [index, focus] = useState<number | null>(null)
-  const sort = metric
   const [theme, paint] = preference('theme', 'system')
   const [zone, setZone] = preference('zone', browserZone)
   const [preferred, setCurrency] = preference('currency', 'USD')
@@ -280,6 +294,7 @@ function Dashboard() {
     }
     const hide = () => {
       if (document.hidden) {
+        close()
         document.body.classList.add('away')
       } else {
         document.body.classList.remove('away')
@@ -331,11 +346,7 @@ function Dashboard() {
   const point = index !== null && current && index < current.current.length ? index : null
   const compare = comparison === 'on'
   const selectedApp = data?.apps.find((a) => a.id === app)
-  const dateLabel = days
-    ? days + ' days'
-    : from === to
-      ? shortDate(to)
-      : shortDate(from) + ' – ' + shortDate(to)
+  const dateLabel = days ? days + ' days' : dateRange(from, to)
   const zoneLabel = zone.split('/').at(-1)?.replaceAll('_', ' ')
   const oldest = data?.events.at(-1)
   const ranking = useMemo(
@@ -344,9 +355,10 @@ function Dashboard() {
         .map((a, i) => ({ ...a, i, stats: summary(data, from, to, a.id, currency) }))
         .sort(
           (a, b) =>
-            (b.stats.metric(sort).value ?? -Infinity) - (a.stats.metric(sort).value ?? -Infinity),
+            (b.stats.metric(metric).value ?? -Infinity) -
+            (a.stats.metric(metric).value ?? -Infinity),
         ),
-    [data, from, to, currency, sort],
+    [data, from, to, currency, metric],
   )
   const byDay = metric === 'conversion'
   const mean =
@@ -360,60 +372,71 @@ function Dashboard() {
       : results.coverage === results.count
         ? 'Pacific time'
         : results.coverage + ' / ' + results.count + ' days · PT')
+  const heads: Metric[] = ['downloads', 'proceeds']
+  if (!heads.includes(metric)) heads.push(metric)
+  const reading = (stats: ReturnType<typeof summary>, m: Metric) => {
+    const stat = stats.metric(m)
+    // Conversion uses UTC days, so sales figures keep their period totals.
+    if (point === null || (byDay && m !== metric)) return stat
+    const value = stat.current[point].value
+    return { ...stat, value, delta: change(value, stat.previous[point].value) }
+  }
+  const leader = ranking && Math.max(0, ...ranking.map((a) => reading(a.stats, metric).value ?? 0))
   return (
     <>
       <div class="mast">
         <header class="wrap">
           <h1>
             <button onClick={() => open('Choose an app')}>
-              {selectedApp && data ? (
+              {selectedApp && data && (
                 <Badge
                   index={data.apps.indexOf(selectedApp)}
                   name={selectedApp.name}
                   demo={data.demo}
                 />
-              ) : (
-                <img src="/mark.svg" width="26" height="26" alt="" />
               )}
               <span>{selectedApp?.name ?? 'All apps'}</span>
               <ChevronDown size={16} />
             </button>
           </h1>
-          <nav>
-            {['Overview', 'Activity'].map((name, i) => (
-              <button
-                aria-current={activity === !!i ? 'page' : undefined}
-                onClick={() => navigate(!!i)}
-              >
-                {i ? <Pulse size={20} /> : <LayoutGrid size={19} />}
-                {name}
-              </button>
-            ))}
-          </nav>
-          <div class="tools">
-            {data?.demo && <span class="demo">Demo</span>}
-            {!activity && (
-              <button class="currency" onClick={() => open('Proceeds currency')}>
-                {currency}
-                <ChevronDown size={13} />
-              </button>
-            )}
+          <div class="dock">
+            <nav>
+              {['Overview', 'Activity'].map((name, i) => (
+                <button
+                  aria-current={activity === !!i ? 'page' : undefined}
+                  onClick={() => navigate(!!i)}
+                >
+                  {name}
+                </button>
+              ))}
+            </nav>
             <button
               class="range"
               aria-label={days ? 'Last ' + dateLabel : dateLabel}
               onClick={() => open('Date range')}
             >
-              <CalendarDays size={15} />
-              {dateLabel}
-              <ChevronDown size={13} />
+              <span>{dateLabel}</span>
+              <ChevronDown size={14} />
             </button>
+          </div>
+          <div class="tools">
+            {data?.demo && <span class="demo">Demo</span>}
+            {!activity && (
+              <button class="currency" onClick={() => open('Proceeds currency')}>
+                {currency}
+              </button>
+            )}
             <button aria-label="Preferences" onClick={() => open('Preferences')}>
               <Settings2 size={20} />
             </button>
           </div>
         </header>
       </div>
-      <main class="wrap">
+      <main
+        class={
+          'wrap' + (selectedApp && data ? ' hue ink' + (data.apps.indexOf(selectedApp) % 5) : '')
+        }
+      >
         {failed ? (
           <section role="alert">
             <h2>Reports unavailable</h2>
@@ -423,7 +446,14 @@ function Dashboard() {
             </button>
           </section>
         ) : !data || !results || !current ? (
-          <p role="status">Loading reports…</p>
+          <section
+            class={activity ? 'waiting' : 'waiting performance'}
+            role="status"
+            aria-label="Loading reports"
+          >
+            <div class="metrics" />
+            <div class="chart" />
+          </section>
         ) : (
           <>
             {activity ? (
@@ -442,7 +472,6 @@ function Dashboard() {
                   </select>
                 </header>
                 <button class="scope" onClick={() => open('Data sources')}>
-                  <Info size={15} />
                   {zoneLabel} ·{' '}
                   {data.events.length === 500 && oldest
                     ? 'Latest 500 since ' +
@@ -461,79 +490,65 @@ function Dashboard() {
               <>
                 <section class="performance">
                   <div class="metrics">
-                    {metrics.slice(0, 4).map((m) => {
-                      const stat = results.metric(m)
+                    {heads.map((m) => {
+                      const stat = reading(results, m)
+                      const total = format(results.metric(m).value, m, currency)
                       return (
                         <button
                           aria-pressed={metric === m}
+                          style={{ '--n': Math.max(7, total.length) }}
                           onClick={() => {
                             focus(null)
                             select(m)
                           }}
                         >
                           <span class="name">
-                            {m === 'proceeds' ? (
-                              'Est. proceeds'
-                            ) : m === 'subscriptions' ? (
-                              <>
-                                New subs<span class="wide">criptions</span>
-                              </>
-                            ) : (
-                              labels[m]
-                            )}
+                            {m === 'proceeds' ? 'Est. proceeds' : labels[m]}
+                            {m === 'conversion' ? ' (est.)' : ''}
                           </span>
+                          {compare && <Delta value={stat.delta} reverse={m === 'refunds'} />}
                           <strong class="figure">{format(stat.value, m, currency)}</strong>
-                          {compare && <Delta value={stat.delta} />}
                         </button>
                       )
                     })}
                   </div>
                   <div class="chart">
-                    <div class="chartTitle">
+                    <div class="caption">
                       {point === null ? (
                         <button class="readout" onClick={() => open('Data sources')}>
-                          <span>{byDay ? 'Conversion' : labels[metric] + ' / day'}</span>
-                          <strong>
-                            {byDay
-                              ? format(current.value, metric, currency)
-                              : mean === null
-                                ? 'N/A'
-                                : metric === 'proceeds'
-                                  ? money(mean, currency, true)
-                                  : mean.toLocaleString('en-GB', {
-                                      maximumFractionDigits: mean < 1 ? 3 : mean < 100 ? 1 : 0,
-                                    })}
-                          </strong>
-                          <small>
-                            {status} <Info size={12} />
-                          </small>
+                          {!byDay && mean !== null && (
+                            <strong>
+                              {metric === 'proceeds'
+                                ? money(mean, currency, true)
+                                : mean.toLocaleString('en-GB', {
+                                    maximumFractionDigits: mean < 1 ? 3 : mean < 100 ? 1 : 0,
+                                  })}{' '}
+                              a day
+                            </strong>
+                          )}
+                          <span>{status}</span>
+                          <Info size={13} />
                         </button>
                       ) : (
                         <button class="readout" onClick={() => focus(null)}>
-                          <span>
-                            {shortDate(current.current[point].day)} · {byDay ? 'UTC' : 'PT'}
-                          </span>
-                          <strong>{format(current.current[point].value, metric, currency)}</strong>
-                          {compare && (
-                            <small>
-                              {shortDate(current.previous[point].day)} ·{' '}
-                              {format(current.previous[point].value, metric, currency)}
-                            </small>
-                          )}
+                          <strong>{shortDate(current.current[point].day)}</strong>
+                          <span>{byDay ? 'UTC' : 'PT'}</span>
                         </button>
                       )}
-                    </div>
-                    <div class="legend">
-                      <span>
-                        {shortDate(from)} – {shortDate(to)}
-                      </span>
                       <button
+                        class="versus"
                         aria-pressed={compare}
                         title="Compare previous period"
                         onClick={() => setCompare(compare ? 'off' : 'on')}
                       >
-                        {shortDate(current.previous[0].day)} –{' '}
-                        {shortDate(current.previous.at(-1)!.day)}
+                        {!compare
+                          ? 'Compare'
+                          : point !== null
+                            ? shortDate(current.previous[point].day) +
+                              ' · ' +
+                              format(current.previous[point].value, metric, currency)
+                            : 'vs ' +
+                              dateRange(current.previous[0].day, current.previous.at(-1)!.day)}
                       </button>
                     </div>
                     <Chart
@@ -546,89 +561,76 @@ function Dashboard() {
                     />
                   </div>
                 </section>
-                {!app && (
-                  <section class="apps" aria-label="Apps">
-                    {ranking?.map((a) => {
-                      const trend = a.stats.metric(sort)
-                      const secondary = sort === 'proceeds' ? 'downloads' : 'proceeds'
-                      const other = a.stats.metric(secondary)
-                      const value = point === null ? trend.value : trend.current[point].value
-                      const prev = point === null ? trend.prior : trend.previous[point].value
-                      return (
-                        <button class="track" onClick={() => selectApp(a.id)}>
-                          <span class="identity">
-                            <Badge index={a.i} name={a.name} demo={data.demo} />
-                            <strong>{a.name}</strong>
-                          </span>
-                          <Spark points={trend.current} index={point} colour={a.i % 5} />
-                          <span class="readings">
-                            <span class="support">
-                              {format(
-                                point === null ? other.value : other.current[point].value,
-                                secondary,
-                                currency,
-                              )}
-                              {secondary === 'downloads' ? ' dl' : ''}
-                            </span>
-                            <strong>{format(value, metric, currency)}</strong>
-                            {compare && (
-                              <Delta
-                                value={point === null ? trend.delta : change(value, prev)}
-                                reverse={metric === 'refunds'}
-                              />
-                            )}
-                            <ChevronRight size={14} />
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </section>
-                )}
                 <div class="columns">
                   <div>
-                    <section>
+                    {!app && (
+                      <section class="apps" aria-label="Apps">
+                        {ranking?.map((a) => {
+                          const trend = reading(a.stats, metric)
+                          const secondary = metric === 'proceeds' ? 'downloads' : 'proceeds'
+                          return (
+                            <button class={'track ink' + (a.i % 5)} onClick={() => selectApp(a.id)}>
+                              <Badge index={a.i} name={a.name} demo={data.demo} />
+                              <strong class="title">{a.name}</strong>
+                              <strong class="value">{format(trend.value, metric, currency)}</strong>
+                              <span class="support">
+                                {format(reading(a.stats, secondary).value, secondary, currency)}
+                                {secondary === 'downloads' ? ' downloads' : ''}
+                              </span>
+                              {compare && (
+                                <Delta value={trend.delta} reverse={metric === 'refunds'} />
+                              )}
+                              <Share value={trend.value} of={leader ?? 0} />
+                            </button>
+                          )
+                        })}
+                      </section>
+                    )}
+                    <section class="territories">
                       <header>
                         <h2>Downloads by territory</h2>
-                        <Globe size={18} />
                       </header>
                       {!results.countries.length && <p>No downloads reported.</p>}
-                      {results.countries.map(([code, n]) => (
+                      {results.countries.slice(0, everywhere ? undefined : 8).map(([code, n]) => (
                         <div class="territory">
                           <span>{country(code)}</span>
-                          <div>
-                            <div style={{ width: (100 * n) / results.countries[0][1] + '%' }} />
-                          </div>
                           <strong>{number(n)}</strong>
+                          <Share value={n} of={results.countries[0][1]} />
                         </div>
                       ))}
+                      {results.countries.length > 8 && (
+                        <button class="link" onClick={() => expand(!everywhere)}>
+                          {everywhere ? 'Show fewer' : 'All ' + results.countries.length}
+                        </button>
+                      )}
                     </section>
                   </div>
                   <div>
-                    <section>
+                    <section class="recent">
                       <header>
                         <h2>Recent activity</h2>
+                        <button class="zone" onClick={() => open('Preferences')}>
+                          {zoneLabel}
+                        </button>
                         <button class="link" onClick={() => navigate(true)}>
-                          View all <ArrowRight size={15} />
+                          View all
                         </button>
                       </header>
-                      <button class="scope" onClick={() => open('Preferences')}>
-                        <Clock3 size={14} />
-                        {zoneLabel}
-                      </button>
                       <Feed single={!!app} events={events.slice(0, 5)} data={data} zone={zone} />
                     </section>
-                    <section>
+                    <section class="more">
                       <header>
                         <h2>More metrics</h2>
                         <button aria-label="Data sources" onClick={() => open('Data sources')}>
                           <Info size={17} />
                         </button>
                       </header>
-                      {metrics.slice(4).map((m) => {
+                      {metrics.slice(2).map((m) => {
                         const stat = results.metric(m)
                         return (
                           <button
                             class="extra"
+                            aria-pressed={metric === m}
                             onClick={() => {
                               focus(null)
                               select(m)
@@ -637,9 +639,8 @@ function Dashboard() {
                           >
                             {labels[m]}
                             {m === 'conversion' ? ' (est.)' : ''}
-                            <strong>{format(stat.value, m, currency)}</strong>
                             {compare && <Delta value={stat.delta} reverse={m === 'refunds'} />}
-                            <ChevronRight size={15} />
+                            <strong>{format(stat.value, m, currency)}</strong>
                           </button>
                         )
                       })}
@@ -667,7 +668,7 @@ function Dashboard() {
                   }}
                 >
                   {c}
-                  {currency === c && <Check size={18} />}
+                  {currency === c && <Check class="end" size={18} />}
                 </button>
               ))}
               <small>Reported currency only. No conversion.</small>
@@ -685,13 +686,13 @@ function Dashboard() {
             <>
               <button class="option" onClick={() => selectApp('')}>
                 <LayoutGrid size={21} />
-                All apps{!app && <Check size={18} />}
+                All apps{!app && <Check class="end" size={18} />}
               </button>
               {data?.apps.map((a, i) => (
                 <button class="option" onClick={() => selectApp(a.id)}>
                   <Badge index={i} name={a.name} demo={data.demo} />
                   {a.name}
-                  {a.id === app && <Check size={18} />}
+                  {a.id === app && <Check class="end" size={18} />}
                 </button>
               ))}
             </>
@@ -742,7 +743,7 @@ function Dashboard() {
               <button class="option" onClick={() => open('Data sources')}>
                 <Pulse size={17} />
                 Data sources
-                <ChevronRight size={16} />
+                <ChevronRight class="end" size={16} />
               </button>
               {!data?.demo && <a href="/cdn-cgi/access/logout">Sign out</a>}
             </>
@@ -751,10 +752,10 @@ function Dashboard() {
               <h3>Sales and Trends</h3>
               <p>{data?.sales.status}</p>
               <p>
-                First-time downloads. Purchases include paid subscriptions. Estimated proceeds use{' '}
-                {currency} reports only. Missing dates hide comparisons.
+                Downloads count first-time units. Purchases include paid subscriptions. Estimated
+                proceeds use {currency} reports only. Missing dates hide comparisons.
               </p>
-              <p>App charts share the date axis. Each has its own vertical scale.</p>
+              <p>Lines show each app relative to the leader.</p>
               <h3>Conversion estimate</h3>
               <p>{data?.analytics.status}</p>
               <p>

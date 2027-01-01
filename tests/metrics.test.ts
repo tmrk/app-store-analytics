@@ -2,13 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isDay, shift, span, today } from '../shared/dates'
 import { sample } from '../src/demo'
-import { change, summary } from '../src/metrics'
+import { change, dateRange, summary } from '../src/metrics'
 
 test('Pacific days survive daylight saving and leap years', () => {
   assert.equal(today(new Date('2026-03-08T07:59Z')), '2026-03-07')
   assert.equal(span('2026-03-08', '2026-03-09'), 2)
   assert.equal(shift('2024-02-28', 1), '2024-02-29')
   assert.equal(isDay('2025-02-29'), false)
+})
+test('date ranges omit repeated months and show a change of year', () => {
+  assert.equal(dateRange('2026-08-01', '2026-08-30'), '1–30 Aug')
+  assert.match(dateRange('2026-08-31', '2026-09-29'), /^31 Aug\s–\s29 Sept$/)
+  assert.match(dateRange('2025-10-05', '2026-04-02'), /2025.*2026$/)
+  assert.equal(dateRange('2026-03-08', '2026-03-08'), '8 Mar')
 })
 test('unreported days are gaps, reported days can be zero', () => {
   const data = sample('2025-01-03', '2025-01-04')

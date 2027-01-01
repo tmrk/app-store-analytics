@@ -18,6 +18,7 @@ try {
   let reports = 0
   const app = { id: '1', name: 'Test portfolio' }
   const errors = []
+  const countries = ['GB', 'US', 'DE', 'FR', 'SE', 'NO', 'DK', 'FI', 'IE', 'NL', 'ES', 'IT']
   page.on('pageerror', (e) => errors.push(e.message))
   await page.clock.install({ time: new Date('2026-10-12T12:00Z') })
   await page.route('**/api/*', async (route) => {
@@ -35,21 +36,19 @@ try {
         sales: {
           dates: current ? ['2026-10-10'] : [],
           rows: current
-            ? [
-                {
-                  app: app.id,
-                  day: '2026-10-10',
-                  country: 'GB',
-                  currency: 'GBP',
-                  downloads: 1234,
-                  purchases: 4,
-                  proceeds: 12.15,
-                  subscriptions: 2,
-                  refunds: 0,
-                  redownloads: 10,
-                  renewals: 2,
-                },
-              ]
+            ? countries.map((country, i) => ({
+                app: app.id,
+                day: '2026-10-10',
+                country,
+                currency: 'GBP',
+                downloads: i ? 1 : 1223,
+                purchases: 4,
+                proceeds: 12.15,
+                subscriptions: 2,
+                refunds: 0,
+                redownloads: 10,
+                renewals: 2,
+              }))
             : [],
           status: 'One report',
         },
@@ -57,9 +56,13 @@ try {
       },
     })
   })
-  await page.goto(server.resolvedUrls.local[0])
+  await page.goto(server.resolvedUrls.local[0], { waitUntil: 'commit' })
+  await page.getByRole('status', { name: 'Loading reports' }).waitFor()
   await page.getByText('1,234', { exact: true }).first().waitFor()
   assert(reports >= 2)
+  assert.equal(await page.locator('.territory').count(), 8)
+  await page.getByRole('button', { name: 'All 12' }).click()
+  assert.equal(await page.locator('.territory').count(), 12)
   assert.equal(await page.getByText('Demo', { exact: true }).count(), 0)
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('1234')), false)
   assert.equal(await page.evaluate(async () => (await caches.keys()).length), 0)
