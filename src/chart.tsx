@@ -15,23 +15,50 @@ function line(points: Point[], x: (i: number) => number, y: (v: number) => numbe
   }
   return d
 }
-export function Spark({ points }: { points: Point[] }) {
-  const values = points.map((p) => p.value ?? 0)
-  const min = Math.min(...values),
-    range = Math.max(...values) - min
+export function Spark({
+  points,
+  index,
+  colour,
+}: {
+  points: Point[]
+  index: number | null
+  colour: number
+}) {
+  const values = points.flatMap((p) => (p.value === null ? [] : [p.value]))
+  const low = Math.min(...values),
+    high = Math.max(...values)
+  const x = (i: number) => (points.length === 1 ? 500 : (i / (points.length - 1)) * 1000)
+  const y = (v: number) => (high === low ? 16 : 28 - ((v - low) / (high - low)) * 24)
+
   return (
-    <svg class="spark" viewBox="0 0 88 30" aria-hidden="true">
-      <path
-        d={line(
-          points,
-          (i) => (i * 86) / (points.length - 1 || 1) + 1,
-          (v) => 26 - ((v - min) * 22) / (range || 1),
+    <span class={'spark ink' + colour} aria-hidden="true">
+      <svg viewBox="0 0 1000 32" preserveAspectRatio="none">
+        <path
+          d={line(points, x, y)}
+          vector-effect="non-scaling-stroke"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          fill="none"
+          stroke-width="1.75"
+        />
+        {index !== null && (
+          <line
+            x1={x(index)}
+            x2={x(index)}
+            y1="0"
+            y2="32"
+            stroke="var(--ghost)"
+            vector-effect="non-scaling-stroke"
+          />
         )}
-        stroke="currentColor"
-        fill="none"
-        stroke-width="1.8"
-      />
-    </svg>
+      </svg>
+      {points.map((p, i) =>
+        p.value !== null &&
+        (i === index || (points[i - 1]?.value == null && points[i + 1]?.value == null)) ? (
+          <i style={{ left: x(i) / 10 + '%', top: (y(p.value) / 32) * 100 + '%' }} />
+        ) : null,
+      )}
+    </span>
   )
 }
 export function Chart({
@@ -40,16 +67,20 @@ export function Chart({
   metric,
   currency,
   compare,
+  index,
+  focus,
 }: {
   current: Point[]
   previous: Point[]
   metric: Metric
   currency: string
   compare: boolean
+  index: number | null
+  focus: (v: number | null) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, resize] = useState(800)
-  const [index, focus] = useState<number | null>(null)
+
   useEffect(() => {
     const observer = new ResizeObserver(([e]) =>
       requestAnimationFrame(() => resize(Math.max(e.contentRect.width, 210))),
@@ -70,9 +101,9 @@ export function Chart({
   )
   const min = Math.floor(low / step) * step
   const max = Math.max(min + step * 4, Math.ceil(high / step) * step)
-  const height = width < 520 ? 180 : 218
-  const left = width < 520 ? 40 : 54,
-    right = width - 12
+  const height = width < 520 ? 143 : 205
+  const left = 0,
+    right = width
   const x = (i: number) =>
     left + (right - left) * (current.length === 1 ? 0.5 : i / (current.length - 1))
   const y = (n: number) => 12 + (height * (max - n)) / (max - min)
@@ -89,7 +120,7 @@ export function Chart({
     <div ref={ref} class="plot">
       <svg
         width="100%"
-        height={height + 51}
+        height={height + 42}
         role="slider"
         aria-label={labels[metric] + ' by day'}
         tabIndex={0}
@@ -147,7 +178,7 @@ export function Chart({
       >
         <defs>
           <linearGradient id="wash" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop stop-color="var(--line)" stop-opacity=".14" />
+            <stop stop-color="var(--line)" stop-opacity=".065" />
             <stop offset="100%" stop-color="var(--line)" stop-opacity=".01" />
           </linearGradient>
         </defs>
@@ -163,7 +194,7 @@ export function Chart({
                 stroke="var(--edge)"
                 stroke-dasharray={v === 0 ? '' : '3 4'}
               />
-              <text x={left - 12} y={y(v) + 4} text-anchor="end">
+              <text class="axis" x={left - 12} y={y(v) + 4} text-anchor="end">
                 {Math.abs(v) >= 1000 ? number(v / 1000) + 'k' : number(v)}
                 {metric === 'conversion' ? '%' : ''}
               </text>
@@ -175,7 +206,7 @@ export function Chart({
           return (
             <text
               x={x(at)}
-              y={height + 40}
+              y={height + 34}
               text-anchor={
                 ticks > 1 && i === ticks - 1 ? 'end' : i === 0 && ticks > 1 ? 'start' : 'middle'
               }
@@ -195,8 +226,8 @@ export function Chart({
                 stroke={colour}
                 stroke-linejoin="round"
                 stroke-linecap="round"
-                stroke-width={primary ? 2.7 : 1.9}
-                stroke-dasharray={primary ? '' : '5 5'}
+                stroke-width={primary ? 2.1 : 1.45}
+
                 fill="none"
               />
               {series.map((p, i) =>
@@ -229,12 +260,6 @@ export function Chart({
         )}
       </svg>
       {!values.length && <div class="blank">No reports for these dates</div>}
-      {selected !== null && (
-        <div class="tip" style={{ left: Math.max(0, Math.min(width - 175, x(selected) - 84)) }}>
-          <strong>{text(current[selected])}</strong>
-          {compare && <div>{text(previous[selected])}</div>}
-        </div>
-      )}
     </div>
   )
 }

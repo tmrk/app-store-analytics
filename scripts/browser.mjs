@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
 })
 try {
-  for (const width of [1366, 390, 320, 768, 1024]) {
+  for (const width of [390, 320, 768, 1024, 1366]) {
     const context = await browser.newContext({
       viewport: { width, height: width > 900 ? 960 : 844 },
       timezoneId: 'UTC',
@@ -28,6 +28,8 @@ try {
     await page.waitForTimeout(300)
     const check = async () =>
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    if (width === 320 || width === 768)
+      await page.screenshot({ path: 'test-results/store-' + width + '.png' })
     if ([1366, 390].includes(width)) {
       await page.screenshot({ path: 'test-results/store-' + width + '.png' })
       const issues = await new AxeBuilder({ page }).analyze()
@@ -36,14 +38,15 @@ try {
         [],
       )
       const button = (name) => page.getByRole('button', { name })
-      await button(/proceeds ·/i)
+      await button(/est. proceeds/i)
         .first()
         .click()
-      assert.equal(await page.locator('.chart h2').innerText(), 'Proceeds')
+      assert.equal(await page.locator('.chartTitle span').innerText(), 'Proceeds / day')
       await page.getByRole('slider').focus()
       await page.keyboard.press('ArrowRight')
       assert.equal(await page.getByRole('slider').getAttribute('aria-valuenow'), '2')
-      await button('vs previous 30 days').click()
+      assert.equal(await page.locator('.spark i').count(), 5)
+      await page.getByTitle('Compare previous period').click()
       assert.equal(await page.locator('.metrics .delta').count(), 0)
       await button(/Summit/)
         .first()
@@ -62,7 +65,7 @@ try {
       await page.getByLabel('Proceeds currency').selectOption('EUR')
       await page.getByLabel('Activity time zone').selectOption('UTC')
       await page.keyboard.press('Escape')
-      assert.match(await page.locator('.metrics').innerText(), /EUR/)
+      assert.match(await page.locator('.tools').innerText(), /EUR/)
       await button('Activity').first().click()
       await page.screenshot({ path: 'test-results/activity-' + width + '.png' })
       await page.getByLabel('Filter activity').selectOption('refund')
@@ -71,7 +74,7 @@ try {
       await check()
       await page.reload()
       await page.locator('.apps').waitFor()
-      assert.match(await page.locator('.metrics').innerText(), /EUR/)
+      assert.match(await page.locator('.tools').innerText(), /EUR/)
     }
     await check()
     assert.deepEqual(errors, [])

@@ -17,7 +17,7 @@ const kinds = [
   'expiry',
 ] as const
 const sequence = [0, 1, 2, 3, 4, 0, 1, 3, 0, 2, 1]
-export function sample(from: string, to: string, now = new Date()): Report {
+export function sample(from: string, to: string, now = new Date(), eventsFrom = from): Report {
   const result: Report = {
     apps,
     demo: true,
@@ -78,7 +78,7 @@ export function sample(from: string, to: string, now = new Date()): Report {
   const end = to >= current ? now.getTime() : Date.parse(to + 'T23:59:00Z')
   for (let i = 0; i < 500; i++) {
     const at = new Date(end - 60000 * (3 + i * 8 + Math.floor(i * i * 0.09)))
-    if (today(at) < from) break
+    if (today(at) < eventsFrom) break
     const app = String(sequence[i % sequence.length])
     const kind = kinds[i % kinds.length]
     const priced = ['purchase', 'subscription', 'renewal'].includes(kind)

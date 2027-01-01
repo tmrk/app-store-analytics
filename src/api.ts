@@ -17,7 +17,7 @@ export async function feed(from: string, to: string) {
 }
 export async function loadReport(from: string, to: string, eventEnd: string) {
   const start = shift(from, -span(from, to))
-  if (local) return sample(start, eventEnd)
+  if (local) return sample(start, eventEnd, new Date(), from)
   // Fetch recent dates first and bound the work per Worker request.
   const parts: Report[] = []
   for (let end = to; end >= start; end = shift(end, -31)) {
@@ -25,7 +25,7 @@ export async function loadReport(from: string, to: string, eventEnd: string) {
     const part = await request<Report>(
       '/api/report?from=' + (begin < start ? start : begin) + '&to=' + end,
     )
-    if (part.demo) return sample(start, eventEnd)
+    if (part.demo) return sample(start, eventEnd, new Date(), from)
     if (parts.length && JSON.stringify(parts[0].apps) !== JSON.stringify(part.apps)) throw Error()
     parts.push(part)
   }
