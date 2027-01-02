@@ -506,6 +506,8 @@ function Dashboard() {
             plural(sum(lines, 'downloads'), 'download', 'downloads'),
             unread && results.coverage + ' of ' + results.count + ' days reported',
           ])
+  // A new day is briefly outstanding each night, so allow for a few.
+  const importing = (data?.sales.requested ?? 365) < 360
   const engaged = !!data?.analytics.rows.length
   const choices = metrics.filter((m) => m !== 'conversion' || engaged)
   const length = (key: string, all: number, short: number) => (full === key ? all : short)
@@ -575,7 +577,7 @@ function Dashboard() {
         ) : all && !results.coverage ? (
           <section class="empty">
             <h2>No reports yet</h2>
-            <p>Figures appear here after the first import from Apple.</p>
+            <p>Figures appear here as they arrive from Apple.</p>
             {/check/i.test(data.sales.status) && <p>{data.sales.status}</p>}
           </section>
         ) : (
@@ -605,6 +607,12 @@ function Dashboard() {
                   {figure === null ? 'N/A' : money(net(figure).after, currency)}
                   <span>after tax</span>
                 </button>
+              )}
+              {importing && (
+                <p class="note" role="status">
+                  Still importing, {data.sales.requested} of 365 days so far. Older sales and apps
+                  will be added.
+                </p>
               )}
               <div class="caption">
                 <span>{caption?.filter(Boolean).join(' · ')}</span>

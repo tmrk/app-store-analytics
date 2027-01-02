@@ -46,7 +46,14 @@ export interface Rates {
 }
 export interface Report {
   apps: Pick<App, 'id' | 'name'>[]
-  sales: { rows: Daily[]; dates: string[]; status: string; since?: string }
+  sales: {
+    rows: Daily[]
+    dates: string[]
+    status: string
+    since?: string
+    /** How many of the last 365 days have been requested from Apple. */
+    requested?: number
+  }
   analytics: { rows: Engagement[]; status: string }
   events: Activity[]
   currencies: string[]

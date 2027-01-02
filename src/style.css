@@ -192,6 +192,14 @@ main {
 .loss {
   color: var(--red);
 }
+.note {
+  margin: 16px 0 0;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--ink);
+  font-size: 14px;
+}
 .caption {
   display: flex;
   flex-wrap: wrap;

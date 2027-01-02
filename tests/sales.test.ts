@@ -5,7 +5,8 @@ import { gzipSync } from 'node:zlib'
 import { jwtVerify } from 'jose'
 import { databaseFor } from './database'
 import { parseSales } from '../worker/sales-report'
-import { configured, firstSale, foundApps, readSales, sync } from '../worker/sales'
+import importer from '../worker/importer'
+import { configured, firstSale, foundApps, readSales, requested, sync } from '../worker/sales'
 
 const apps = [
   { id: '1', name: 'Sample', sku: 'demo', bundle: 'example.one' },
@@ -223,6 +224,25 @@ test('the newest report names each app, and older imports leave that name alone'
   )
   assert.equal(await firstSale(env.DB), '2026-03-07')
   assert.deepEqual((await readSales(env.DB, day, day, apps)).dates, [])
+})
+
+test('the first import runs every minute and later checks every other one', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-03-10T02:00:00Z'))
+  const { sqlite, env } = database()
+  t.after(() => sqlite.close())
+  const requests = t.mock.method(globalThis, 'fetch', async () => new Response(report()))
+  const odd = { cron: '* * * * *', scheduledTime: Date.parse('2026-03-10T02:01:00Z') }
+  const run = () => importer.scheduled(odd as ScheduledController, env)
+  await run()
+  assert.equal(requests.mock.callCount(), 1)
+  assert.equal(await requested(env.DB, apps), 1)
+  assert.equal(await requested(env.DB), 0)
+  sqlite.exec(`WITH RECURSIVE days(day, n) AS (
+      SELECT date('2026-03-07'), 2 UNION ALL SELECT date(day, '-1 day'), n + 1 FROM days WHERE n < 365
+    ) INSERT INTO sales_reports SELECT d.day, s.portfolio, '[]', 0, 0, 'ready' FROM days d, sales_reports s`)
+  assert.equal(await requested(env.DB, apps), 365)
+  await run()
+  assert.equal(requests.mock.callCount(), 1)
 })
 
 test('unavailable days stay unknown and throttling pauses the backfill', async (t) => {

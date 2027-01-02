@@ -56,6 +56,7 @@ try {
               }))
             : [],
           status: 'One report',
+          requested: empty ? 0 : 12,
         },
         analytics: { rows: [], status: 'Off' },
         currencies: ['USD', 'SEK'],
@@ -68,6 +69,7 @@ try {
   await page.getByRole('status', { name: 'Loading reports' }).waitFor()
   await page.getByText('12 sales · 1,234 downloads · 1 of 30 days reported').waitFor()
   assert(reports >= 1)
+  await page.getByText('Still importing, 12 of 365 days so far').waitFor()
   // 11 euro sales and one in kronor convert to a single total.
   const total = () => page.locator('.figure').innerText()
   assert.equal(await total(), '$23.00')

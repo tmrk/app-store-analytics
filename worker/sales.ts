@@ -162,6 +162,17 @@ export async function sync(env: SalesEnv) {
   }
 }
 
+/** Count the days requested so far, out of the 365 that Apple keeps. */
+export async function requested(db: D1Database, apps?: App[]) {
+  const row = await db
+    .prepare(
+      "SELECT count(*) AS days FROM sales_reports WHERE portfolio = ? AND day >= date(?, '-365 days')",
+    )
+    .bind(portfolio(apps), pacificDate(new Date(Date.now())))
+    .first<{ days: number }>()
+  return row?.days ?? 0
+}
+
 const warnings: Record<string, string> = {
   denied: 'Check the Sales and Reports key and vendor number.',
   limited: 'Apple has limited requests. The import will resume automatically.',

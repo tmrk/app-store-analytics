@@ -1,7 +1,7 @@
 import { isDay, span } from '../shared/dates'
 import { allowed, type Access } from './access'
 import { readEvents } from './events'
-import { configured, firstSale, foundApps, readSales } from './sales'
+import { configured, firstSale, foundApps, readSales, requested } from './sales'
 import { readRates } from './rates'
 import { readAnalytics } from './analytics'
 
@@ -52,11 +52,12 @@ async function handle(request: Request, env: Env) {
       return new Response(null, { status: 400 })
     if (pathname === '/api/events')
       return Response.json(await readEvents(env.DB, from, to, apps ?? []))
-    const [sales, analytics, rates, found, since] = await Promise.all([
+    const [sales, analytics, rates, found, days, since] = await Promise.all([
       readSales(env.DB, from, to, apps),
       readAnalytics(env.DB, from, to, apps ?? []),
       readRates(env.DB),
       apps ?? foundApps(env.DB),
+      requested(env.DB, apps),
       searchParams.has('since') ? firstSale(env.DB, apps) : undefined,
     ])
     // Keep an app that is known only through its purchases, so that totals still add up.
@@ -64,7 +65,7 @@ async function handle(request: Request, env: Env) {
     for (const { app } of sales.rows) if (!names.has(app)) names.set(app, app)
     return Response.json({
       apps: [...names].map(([id, name]) => ({ id, name })),
-      sales: { ...sales, since },
+      sales: { ...sales, since, requested: days },
       analytics,
       rates,
       ...display,

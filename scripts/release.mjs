@@ -181,7 +181,7 @@ try {
         credentials.APPLE_KEY.includes('PRIVATE KEY') && Object.values(credentials).every(Boolean),
         'Check reporting credentials',
       )
-    const crons = ['*/2 * * * *']
+    const crons = ['* * * * *']
     if (dry || apps.some((a) => a.request)) crons.push('5-59/10 * * * *')
     add('importer', { triggers: { crons } }, { ...credentials, APPS: portfolio })
   }
