@@ -72,13 +72,18 @@ try {
   await page.getByText('Still importing, 12 of 365 days so far').waitFor()
   // 11 euro sales and one in kronor convert to a single total.
   const total = () => page.locator('.figure').innerText()
+  // The dialog leaves the page shortly after the key press.
+  const dismiss = async () => {
+    await page.keyboard.press('Escape')
+    await page.locator('dialog').waitFor({ state: 'detached' })
+  }
   assert.equal(await total(), '$23.00')
   assert.match(await page.locator('.net').innerText(), /^\$17\.25\s*after tax$/)
   await page.locator('.net').click()
   await page.getByLabel('Tax rate').fill('32,5')
   assert.match(await page.locator('dialog dl').innerText(), /−\$7\.47[^]*\$15\.53/)
   await page.getByLabel('Tax rate').fill('200')
-  await page.keyboard.press('Escape')
+  await dismiss()
   assert.match(await page.locator('.net').innerText(), /^\$15\.53/)
   await page.getByRole('button', { name: 'USD', exact: true }).click()
   await page.getByRole('button', { name: 'SEK', exact: true }).click()
@@ -89,7 +94,7 @@ try {
   assert.equal(await page.locator('.sales .row').count(), 12)
   await page.locator('.sales .row').last().click()
   assert.match(await page.locator('dialog').innerText(), /Customer paid[^]*Proceeds[^]*After tax/)
-  await page.keyboard.press('Escape')
+  await dismiss()
   await page.getByRole('button', { name: 'Countries' }).click()
   assert.equal(await page.locator('.parts .row').count(), 5)
   await page.locator('.parts').getByRole('button', { name: 'All 12' }).click()
@@ -98,7 +103,7 @@ try {
   await page.getByRole('button', { name: 'Preferences' }).click()
   await page.getByRole('button', { name: /Tax rate/ }).click()
   await page.getByLabel('Tax rate').fill('0')
-  await page.keyboard.press('Escape')
+  await dismiss()
   assert.equal(await page.getByText('after tax').count(), 0)
   assert.equal(await page.getByText('Demo', { exact: true }).count(), 0)
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('1234')), false)
