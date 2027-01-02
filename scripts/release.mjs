@@ -57,8 +57,8 @@ const settings = dry
       apps: [{ id: '1', name: 'Sample', sku: 'test', bundle: 'org.example.sample' }],
     }
   : JSON.parse(readFileSync(privatePath(input), 'utf8'))
-const { prefix, host, team, audience, email, account, database, subdomain, mode, apps } = settings
-const { currencies = ['USD', 'EUR', 'GBP'], tax = 0 } = settings
+const { prefix, host, team, audience, email, account, database, subdomain, mode } = settings
+const { currencies = ['USD', 'EUR', 'GBP'], tax = 0, apps = [] } = settings
 assert(['demo', 'live'].includes(mode), 'Choose demo or live')
 assert(
   typeof prefix === 'string' && /^[a-z][a-z0-9-]{2,40}$/.test(prefix),
@@ -87,7 +87,6 @@ const live = mode === 'live'
 if (live) {
   assert(
     Array.isArray(apps) &&
-      apps.length &&
       apps.every(
         (a) =>
           /^\d+$/.test(a.id) &&
@@ -98,7 +97,10 @@ if (live) {
   )
   for (const field of ['id', 'bundle', 'sku'])
     assert(new Set(apps.map((a) => a[field])).size === apps.length, 'Duplicate ' + field)
-  if (subdomain) assert(/^[a-z\d-]+$/.test(subdomain), 'Check the Workers subdomain')
+  if (subdomain) {
+    assert(/^[a-z\d-]+$/.test(subdomain), 'Check the Workers subdomain')
+    assert(apps.length, 'List each app to receive its notifications')
+  }
 }
 const directory = mkdtempSync(join(tmpdir(), 'store-release-'))
 function file(name, content) {

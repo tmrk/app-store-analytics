@@ -1,8 +1,7 @@
-import type { App } from '../shared/model'
 import { isDay, span } from '../shared/dates'
 import { allowed, type Access } from './access'
 import { readEvents } from './events'
-import { firstSale, readSales } from './sales'
+import { configured, firstSale, foundApps, readSales } from './sales'
 import { readRates } from './rates'
 import { readAnalytics } from './analytics'
 
@@ -40,9 +39,8 @@ async function handle(request: Request, env: Env) {
       tax: Number(env.TAX) || 0,
     }
     if (env.MODE === 'demo') return Response.json({ demo: true, ...display })
-    if (env.MODE !== 'live' || !env.APPS) return new Response(null, { status: 503 })
-    const apps: App[] = JSON.parse(env.APPS)
-    if (!Array.isArray(apps) || !apps.length) return new Response(null, { status: 503 })
+    if (env.MODE !== 'live') return new Response(null, { status: 503 })
+    const apps = configured(env.APPS)
     const from = searchParams.get('from') || '',
       to = searchParams.get('to') || ''
     if (
@@ -52,15 +50,20 @@ async function handle(request: Request, env: Env) {
       span(from, to) > (pathname === '/api/events' ? 184 : 31)
     )
       return new Response(null, { status: 400 })
-    if (pathname === '/api/events') return Response.json(await readEvents(env.DB, from, to, apps))
-    const [sales, analytics, rates, since] = await Promise.all([
+    if (pathname === '/api/events')
+      return Response.json(await readEvents(env.DB, from, to, apps ?? []))
+    const [sales, analytics, rates, found, since] = await Promise.all([
       readSales(env.DB, from, to, apps),
-      readAnalytics(env.DB, from, to, apps),
+      readAnalytics(env.DB, from, to, apps ?? []),
       readRates(env.DB),
+      apps ?? foundApps(env.DB),
       searchParams.has('since') ? firstSale(env.DB, apps) : undefined,
     ])
+    // Keep an app that is known only through its purchases, so that totals still add up.
+    const names = new Map(found.map(({ id, name }) => [id, name]))
+    for (const { app } of sales.rows) if (!names.has(app)) names.set(app, app)
     return Response.json({
-      apps: apps.map(({ id, name }) => ({ id, name })),
+      apps: [...names].map(([id, name]) => ({ id, name })),
       sales: { ...sales, since },
       analytics,
       rates,

@@ -10,7 +10,7 @@ All private responses use no-store directives. Do not configure cache overrides.
 
 The notification Worker accepts only signed production messages at its configured endpoint. It stores a limited event summary. [Verification limits](docs/events.md#verification-and-retries) include offline certificate validation. Unauthenticated requests can still consume free request capacity. Monitor rejected deliveries and CPU failures. Avoid browser challenges on the endpoint.
 
-Worker bindings are separate. The importer alone receives Apple credentials. It also requests public exchange rates, and that request carries no account or sales data. The D1 binding itself allows writes in each Worker. Read-only dashboard access is enforced by its application code. A compromised Worker or Cloudflare administrator could access stored data. Restrict access to the Cloudflare account. The Sales and Reports key is read-only across the Apple team. Its scope can cover apps beyond the configured list. The deployed application never needs an Admin key.
+Worker bindings are separate. The importer alone receives Apple credentials. It also requests public exchange rates, and that request carries no account or sales data. The D1 binding itself allows writes in each Worker. Read-only dashboard access is enforced by its application code. A compromised Worker or Cloudflare administrator could access stored data. Restrict access to the Cloudflare account. The Sales and Reports key is read-only across the Apple team. Its scope covers every app in the account, even when the settings list only some. The deployed application never needs an Admin key.
 
 ## Release controls
 

@@ -1,6 +1,6 @@
 # App Store Analytics
 
-A self-hosted dashboard for a portfolio of iOS apps. See what you earned and an estimate of what remains after tax. Break the total down by app, product or country, and open any sale to see how the price became your proceeds. No analytics SDK is required.
+A self-hosted dashboard for a portfolio of iOS apps. See what you earned and an estimate of what remains after tax. Break the total down by app, product or country, and open any sale to see how the price became your proceeds. Your apps are found in Apple's reports. No analytics SDK is required.
 
 ![Portfolio overview with synthetic data, showing total proceeds, a chart and the amount earned by each app](docs/overview.png)
 

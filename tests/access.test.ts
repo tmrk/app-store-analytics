@@ -20,7 +20,7 @@ const config = {
   TEAM: 'example',
   AUDIENCE: 'test-app',
   EMAIL: 'reader@example.org',
-  DB: databaseFor('0001_sales', '0002_events', '0003_analytics', '0004_rates').DB,
+  DB: databaseFor('0001_sales', '0002_events', '0003_analytics', '0004_rates', '0005_apps').DB,
   MODE: 'demo',
   ASSETS: { fetch: async () => new Response('asset') } as unknown as Fetcher,
 }
@@ -101,6 +101,11 @@ test('only a current application token for this exact host and address can reach
   )
   assert.equal(response.status, 200)
   assert.doesNotMatch(await response.text(), /hidden|bundle|sku/)
+  const open = await dashboard.fetch(req('/api/report?from=2025-01-01&to=2025-01-31', token), {
+    ...live,
+    APPS: '[]',
+  })
+  assert.deepEqual(((await open.json()) as { apps: unknown }).apps, [])
 })
 test('the notification Worker has no dashboard or report endpoint', async () => {
   for (const path of paths) {

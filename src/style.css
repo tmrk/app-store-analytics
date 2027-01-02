@@ -287,6 +287,10 @@ main {
   background: #cc4369;
 }
 
+.empty,
+[role='alert'] {
+  padding-top: 24px;
+}
 .parts,
 .sales {
   padding-top: 32px;

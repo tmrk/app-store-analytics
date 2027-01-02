@@ -4,7 +4,7 @@ App Store Server Notifications V2 can report In-App Purchases and subscription c
 
 ## Connect an app
 
-First deploy the notification Worker and configure its `APPS` secret. Each app needs its App Store ID as a string and its exact bundle identifier. Use the same values as the dashboard. Keep the reporting key out of this Worker.
+List your apps in the private settings, then deploy the notification Worker. The release sets its `APPS` secret. Each app needs its App Store ID as a string and its exact bundle identifier. Use the same values as the dashboard. Keep the reporting key out of this Worker.
 
 In [App Store Connect](https://developer.apple.com/help/app-store-connect/configure-in-app-purchase-settings/enter-server-urls-for-app-store-server-notifications), choose the app and open App Information. Under App Store Server Notifications, set the Production Server URL to the notification Worker's HTTPS address with `/notifications` appended. Choose Version 2 and save. Repeat for each app.
 

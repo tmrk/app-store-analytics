@@ -50,7 +50,7 @@ Check the following before enabling Apple data.
 
 ## Connect Apple
 
-Follow [Sales and Trends](sales.md) to create the dedicated reporting key. Secure the file with `chmod 600`. Merge the [live fields](live.example.json) into the same private JSON object. Preserve the existing Access fields. Set `mode` to `live` and use the absolute path to the downloaded key. To keep the key off this computer, omit `keyFile`, `keyId`, `issuer` and `vendor`, then [add them in Cloudflare](sales.md#connect-a-reporting-key). Add one entry per app. Optionally add an Analytics Reports [request](analytics.md) to each entry.
+Follow [Sales and Trends](sales.md) to create the dedicated reporting key. Secure the file with `chmod 600`. Merge the [live fields](live.example.json) into the same private JSON object. Preserve the existing Access fields. Set `mode` to `live` and use the absolute path to the downloaded key. To keep the key off this computer, omit `keyFile`, `keyId`, `issuer` and `vendor`, then [add them in Cloudflare](sales.md#connect-a-reporting-key). The reports identify your apps. To select some of them, or to use notifications or Analytics Reports, [list them](sales.md#choose-the-apps).
 
 For notifications, enter the account’s workers.dev subdomain label in `subdomain`. Omit that field to skip the inbox. Run the same reviewed release command again. The reporting Worker now runs every two minutes. The optional analytics schedule runs five minutes later. Check Data sources in Preferences after the first scheduled import. Compare a published day with the [sales calculations](sales.md#check-the-figures). Confirm that Demo has disappeared.
 

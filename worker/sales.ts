@@ -21,7 +21,15 @@ async function withoutSales(response: Response) {
 const hour = 3600
 const maxBytes = 8 * 1024 * 1024
 
-function portfolio(apps: App[]) {
+/** An empty list means every app found in the reports. */
+export function configured(list?: string): App[] | undefined {
+  const apps = JSON.parse(list || '[]')
+  if (!Array.isArray(apps)) throw new Error('Check the configured apps')
+  return apps.length ? apps : undefined
+}
+
+function portfolio(apps?: App[]) {
+  if (!apps) return 'every app'
   const identities = apps.map(({ id, sku }) => JSON.stringify([id, sku])).sort()
   return createHash('sha256').update(JSON.stringify(identities)).digest('hex')
 }
@@ -85,9 +93,8 @@ async function unpack(response: Response) {
 }
 
 export async function sync(env: SalesEnv) {
-  if (!env.APPLE_KEY || !env.APPLE_VENDOR || !env.APPS) return
-  const apps: App[] = JSON.parse(env.APPS)
-  if (!apps.length) return
+  if (!env.APPLE_KEY || !env.APPLE_VENDOR) return
+  const apps = configured(env.APPS)
   const now = Math.floor(Date.now() / 1000)
   const today = pacificDate(new Date(now * 1000))
   const catalogue = portfolio(apps)
@@ -136,6 +143,18 @@ export async function sync(env: SalesEnv) {
     const result = parseSales(await unpack(response), day, apps)
     const summary = JSON.stringify(result.rows)
     if (summary.length > 1900000) throw new Error('Summary exceeds the supported size')
+    // The import runs backwards, so the newest report decides the name.
+    if (result.found.length)
+      await env.DB.prepare(
+        `
+        INSERT INTO apps(sku, id, name, day)
+          SELECT value->>'sku', value->>'id', value->>'name', ?2 FROM json_each(?1) WHERE true
+        ON CONFLICT(sku) DO UPDATE SET id = excluded.id, name = excluded.name, day = excluded.day
+          WHERE excluded.day >= apps.day
+      `,
+      )
+        .bind(JSON.stringify(result.found), day)
+        .run()
     await finish(result.partial ? 'partial' : 'ready', (age <= 7 ? 24 : 720) * hour, summary)
   } catch {
     // Upstream errors can include credentials. Record only the failed stage.
@@ -152,7 +171,7 @@ const warnings: Record<string, string> = {
 }
 
 /** Find the first day with any activity, ignoring empty reports from before launch. */
-export async function firstSale(db: D1Database, apps: App[]) {
+export async function firstSale(db: D1Database, apps?: App[]) {
   const row = await db
     .prepare("SELECT min(day) AS day FROM sales_reports WHERE portfolio = ? AND summary <> '[]'")
     .bind(portfolio(apps))
@@ -160,7 +179,15 @@ export async function firstSale(db: D1Database, apps: App[]) {
   return row?.day ?? undefined
 }
 
-export async function readSales(db: D1Database, from: string, to: string, apps: App[]) {
+/** List the apps found so far. A purchase can arrive before its app has been named. */
+export async function foundApps(db: D1Database) {
+  const { results } = await db
+    .prepare('SELECT sku AS id, name FROM apps ORDER BY name, sku')
+    .all<{ id: string; name: string }>()
+  return results
+}
+
+export async function readSales(db: D1Database, from: string, to: string, apps?: App[]) {
   const { results } = await db
     .prepare(
       `

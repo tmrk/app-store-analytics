@@ -5,7 +5,7 @@
 | Component | Entry point | Data access |
 | --- | --- | --- |
 | Public demo | Static assets | Synthetic data created in the browser |
-| Dashboard | Access on a custom hostname | D1 queries, configured app list and Access settings |
+| Dashboard | Access on a custom hostname | D1 queries, optional app list and Access settings |
 | Importer | Cron only | Apple reporting key, public exchange rates and D1 updates |
 | Optional inbox | Public POST on a separate hostname | App allow-list and D1 event inserts |
 

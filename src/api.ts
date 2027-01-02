@@ -45,7 +45,8 @@ export async function loadReport(from: string, to: string, eventEnd: string) {
   while (ends.length) {
     const parts = await Promise.all(ends.splice(0, 4).map((end) => part(end, start)))
     for (const { apps, sales, analytics } of parts) {
-      if (JSON.stringify(apps) !== JSON.stringify(report.apps)) throw Error()
+      // An import in progress can find another app between requests.
+      report.apps.push(...apps.filter((a) => !report.apps.some((b) => b.id === a.id)))
       report.sales.rows.push(...sales.rows)
       report.sales.dates.push(...sales.dates)
       report.analytics.rows.push(...analytics.rows)

@@ -572,6 +572,12 @@ function Dashboard() {
             </small>
             <Feed single={!!app} events={events} data={data} zone={zone} />
           </section>
+        ) : all && !results.coverage ? (
+          <section class="empty">
+            <h2>No reports yet</h2>
+            <p>Figures appear here after the first import from Apple.</p>
+            {/check/i.test(data.sales.status) && <p>{data.sales.status}</p>}
+          </section>
         ) : (
           <>
             <section class="performance">

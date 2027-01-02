@@ -9,8 +9,12 @@ function decimal(value: string) {
   return Number(value)
 }
 
-/** A daily report has no transaction times. Keep Apple's Pacific date intact. */
-export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sku'>[]) {
+/**
+ * A daily report has no transaction times. Keep Apple's Pacific date intact.
+ * Without a list of apps, include every app and identify each by its SKU. A purchase names its
+ * parent by SKU, and that app can be absent from the same report.
+ */
+export function parseSales(text: string, day: string, apps?: Pick<App, 'id' | 'sku'>[]) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/)
   const fields = lines[0]
     .toLowerCase()
@@ -37,23 +41,36 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
   const proceeds = column('developer proceeds')
   const subscription = column('subscription')
   const bundle = column('cmb')
-  const bySku = new Map(apps.map((app) => [app.sku, app.id]))
-  const ids = new Set(apps.map((app) => app.id))
+  const bySku = new Map(apps?.map((app) => [app.sku, app.id]))
+  const ids = new Set(apps?.map((app) => app.id))
+  const found = new Map<string, { sku: string; id: string; name: string }>()
   const rows = new Map<string, Daily>()
   const expected = day.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1')
   let partial = false
 
   for (let i = 1; i < lines.length; i++) {
     if (!lines[i]) continue
-    const values = lines[i].split('\t')
+    // Apple can fill an empty column with a space.
+    const values = lines[i].split('\t').map((value) => value.trim())
     if (values[begin] !== expected || values[end] !== expected || values.length < fields.length) {
       throw new Error('Incomplete or unexpected daily report')
     }
     const type = values[productType]
+    if (!apps && !values[parent] && values[sku] && !type.endsWith('-B'))
+      found.set(values[sku], {
+        sku: values[sku],
+        id: values[appleId],
+        name: values[title].slice(0, 120) || values[sku],
+      })
     if (excluded.has(type)) continue
-    const app = values[parent] ? bySku.get(values[parent]) : values[appleId]
-    if (!app || !ids.has(app)) continue
-    if (!values[parent] && bySku.get(values[sku]) !== app) throw new Error('Check the app SKU')
+    const app = !apps
+      ? values[parent] || values[sku]
+      : values[parent]
+        ? bySku.get(values[parent])
+        : values[appleId]
+    if (!app || (apps && !ids.has(app))) continue
+    if (apps && !values[parent] && bySku.get(values[sku]) !== app)
+      throw new Error('Check the app SKU')
 
     const units = decimal(values[quantity])
     // Apple can sign the price as well as the units on a refund.
@@ -63,7 +80,7 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
     const country = values[territory]
     const currency = values[proceedsCurrency]
     const charged = values[customerCurrency]
-    const product = values[parent] ? values[title].trim().slice(0, 120) || values[sku] : ''
+    const product = values[parent] ? values[title].slice(0, 120) || values[sku] : ''
     if (
       !Number.isSafeInteger(units) ||
       !/^[A-Z]{2}$/.test(country) ||
@@ -118,5 +135,5 @@ export function parseSales(text: string, day: string, apps: Pick<App, 'id' | 'sk
     row.proceeds /= 100
     row.paid /= 100
   }
-  return { rows: [...rows.values()], partial }
+  return { rows: [...rows.values()], partial, found: [...found.values()] }
 }

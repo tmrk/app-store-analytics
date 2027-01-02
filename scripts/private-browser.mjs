@@ -15,6 +15,7 @@ try {
   })
   page.setDefaultTimeout(5000)
   let authorised = true
+  let empty = false
   let reports = 0
   const app = { id: '1', name: 'Test portfolio' }
   const idle = { id: '2', name: 'Quiet app' }
@@ -30,7 +31,7 @@ try {
     const from = url.searchParams.get('from')
     assert((Date.parse(to) - Date.parse(from)) / 86400000 <= 30)
     reports++
-    const current = from <= '2026-10-10' && to >= '2026-10-10'
+    const current = !empty && from <= '2026-10-10' && to >= '2026-10-10'
     return route.fulfill({
       json: {
         apps: [app, idle],
@@ -100,6 +101,12 @@ try {
   assert.equal(await page.getByText('Demo', { exact: true }).count(), 0)
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('1234')), false)
   assert.equal(await page.evaluate(async () => (await caches.keys()).length), 0)
+  empty = true
+  await page.reload()
+  await page.getByText('No reports yet').waitFor()
+  empty = false
+  await page.reload()
+  await page.locator('.figure').waitFor()
   authorised = false
   await page.clock.fastForward(31000)
   await page.getByRole('alert').waitFor()

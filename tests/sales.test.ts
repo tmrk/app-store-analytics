@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib'
 import { jwtVerify } from 'jose'
 import { databaseFor } from './database'
 import { parseSales } from '../worker/sales-report'
-import { firstSale, readSales, sync } from '../worker/sales'
+import { configured, firstSale, foundApps, readSales, sync } from '../worker/sales'
 
 const apps = [
   { id: '1', name: 'Sample', sku: 'demo', bundle: 'example.one' },
@@ -106,12 +106,40 @@ test('incomplete files and wrong dates fail without producing partial totals', (
   assert.deepEqual(parseSales(report('demo|1F|1||GB|GBP|0|-.99|.70||'), day, apps), {
     partial: true,
     rows: [],
+    found: [],
   })
-  assert.deepEqual(parseSales(report(), day, apps), { partial: false, rows: [] })
+  assert.deepEqual(parseSales(report(), day, apps), { partial: false, rows: [], found: [] })
+})
+
+test('without a list, apps come from the report and purchases join their parent by SKU', () => {
+  const text = report(
+    'demo|1F|1| |GB|GBP|4|0|0| | ',
+    'other|7F|2| |GB|GBP|9|0|0| | ',
+    'pack|1-B|5| |GB|GBP|1|9.99|7| | ',
+    'coins|IA1|9|demo|GB|GBP|1|.99|.70| | ',
+    'extra|IA1|8|absent|GB|GBP|1|1.99|1.40| | ',
+  )
+  const { rows, found } = parseSales(text, day)
+  assert.deepEqual(found, [
+    { sku: 'demo', id: '1', name: 'demo' },
+    { sku: 'other', id: '2', name: 'other' },
+  ])
+  assert.deepEqual(
+    rows.map((r) => [r.app, r.product, r.downloads, r.proceeds]),
+    [
+      ['demo', '', 4, 0],
+      ['demo', 'coins', 0, 0.7],
+      ['absent', 'extra', 0, 1.4],
+    ],
+  )
+  // Blank columns filled with a space count as empty for a configured list too.
+  assert.equal(parseSales(text, day, apps).rows[0].downloads, 4)
+  assert.equal(configured('[]'), undefined)
+  assert.equal(configured(), undefined)
 })
 
 function database() {
-  const { sqlite, DB } = databaseFor('0001_sales')
+  const { sqlite, DB } = databaseFor('0001_sales', '0005_apps')
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const env = {
     DB,
@@ -171,6 +199,30 @@ test('a scoped request replaces one complete Pacific day and keeps prior data on
   assert.deepEqual(empty.dates, [day])
   assert.deepEqual(empty.rows, [])
   assert.deepEqual((await readSales(env.DB, day, day, [apps[0]])).dates, [])
+})
+
+test('the newest report names each app, and older imports leave that name alone', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-03-10T02:00:00Z'))
+  const { sqlite, env } = database()
+  t.after(() => sqlite.close())
+  const open = { ...env, APPS: '[]' }
+  const lines = (name: string, date: string) =>
+    report('demo|1F|1||GB|GBP|4|.99|.70||')
+      .replaceAll('03/08/2026', date)
+      .replace('\tdemo\tGBP', '\t' + name + '\tGBP')
+  const files = [lines('New name', '03/08/2026'), lines('Old name', '03/07/2026')]
+  t.mock.method(globalThis, 'fetch', async () => new Response(files.shift()))
+  await sync(open)
+  await sync(open)
+  assert.deepEqual(await foundApps(env.DB), [{ id: 'demo', name: 'New name' }])
+  const { rows, dates } = await readSales(env.DB, '2026-03-07', day)
+  assert.deepEqual(dates, ['2026-03-07', day])
+  assert.deepEqual(
+    rows.map((r) => r.app),
+    ['demo', 'demo'],
+  )
+  assert.equal(await firstSale(env.DB), '2026-03-07')
+  assert.deepEqual((await readSales(env.DB, day, day, apps)).dates, [])
 })
 
 test('unavailable days stay unknown and throttling pauses the backfill', async (t) => {
