@@ -162,6 +162,17 @@ export async function sync(env: SalesEnv) {
   }
 }
 
+/** The import works backwards, so the oldest day is the last to be requested. Reads one row. */
+export async function importing(db: D1Database, apps?: App[]) {
+  const row = await db
+    .prepare(
+      "SELECT 1 AS found FROM sales_reports WHERE day = date(?, '-364 days') AND portfolio = ?",
+    )
+    .bind(pacificDate(new Date(Date.now())), portfolio(apps))
+    .first()
+  return !row
+}
+
 /** Count the days requested so far, out of the 365 that Apple keeps. */
 export async function requested(db: D1Database, apps?: App[]) {
   const row = await db

@@ -140,7 +140,7 @@ test('without a list, apps come from the report and purchases join their parent 
 })
 
 function database() {
-  const { sqlite, DB } = databaseFor('0001_sales', '0005_apps')
+  const { sqlite, DB } = databaseFor('0001_sales', '0004_rates', '0005_apps')
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
   const env = {
     DB,
@@ -226,13 +226,19 @@ test('the newest report names each app, and older imports leave that name alone'
   assert.deepEqual((await readSales(env.DB, day, day, apps)).dates, [])
 })
 
-test('the first import runs every minute and later checks every other one', async (t) => {
+test('the first import runs every minute and later checks every ten', async (t) => {
   t.mock.method(Date, 'now', () => Date.parse('2026-03-10T02:00:00Z'))
   const { sqlite, env } = database()
   t.after(() => sqlite.close())
   const requests = t.mock.method(globalThis, 'fetch', async () => new Response(report()))
-  const odd = { cron: '* * * * *', scheduledTime: Date.parse('2026-03-10T02:01:00Z') }
-  const run = () => importer.scheduled(odd as ScheduledController, env)
+  const run = (minute = '01') =>
+    importer.scheduled(
+      {
+        cron: '* * * * *',
+        scheduledTime: Date.parse('2026-03-10T02:' + minute + ':00Z'),
+      } as ScheduledController,
+      env,
+    )
   await run()
   assert.equal(requests.mock.callCount(), 1)
   assert.equal(await requested(env.DB, apps), 1)
@@ -242,7 +248,10 @@ test('the first import runs every minute and later checks every other one', asyn
     ) INSERT INTO sales_reports SELECT d.day, s.portfolio, '[]', 0, 0, 'ready' FROM days d, sales_reports s`)
   assert.equal(await requested(env.DB, apps), 365)
   await run()
+  await run('02')
   assert.equal(requests.mock.callCount(), 1)
+  await run('10')
+  assert.match(String(requests.mock.calls[1].arguments[0]), /salesReports/)
 })
 
 test('unavailable days stay unknown and throttling pauses the backfill', async (t) => {
