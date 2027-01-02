@@ -17,7 +17,7 @@ Read AGENTS.md before making changes. Use Node.js 22.19 or later. Keep operation
 
 1. Done on 1 January 2027. A private instance runs with synthetic data behind Access. Anonymous requests and forged headers or cookies reached only the sign-in page. The workers.dev address and preview URLs are off.
 2. Signing in with the authorised address works, as confirmed by its owner on 2 January 2027. An unlisted address and the installed app on an iPhone remain untested.
-3. Configure the dedicated Sales and Reports key after the synthetic deployment passes. Verify scheduled imports against actual Apple reports. If available, enable Analytics Reports separately.
+3. The instance has run in live mode since 2 January 2027 and is waiting for the dedicated Sales and Reports key. Once the key is in place, verify scheduled imports against actual Apple reports. If available, enable Analytics Reports separately.
 4. Configure the notification URL without interrupting existing consumers. Verify an authentic delivery and observe CPU usage under the free limits. Check subsequent sales corrections against Apple.
 
 No real Apple report or delivery has been verified. CPU usage with real reports is still unknown.
