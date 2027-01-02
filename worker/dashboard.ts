@@ -12,6 +12,7 @@ interface Env extends Access {
   APPS?: string
   MODE?: string
   CURRENCIES?: string
+  TAX?: string
 }
 function protect(response: Response) {
   const out = new Response(response.body, response)
@@ -34,7 +35,11 @@ async function handle(request: Request, env: Env) {
   if (request.method !== 'GET') return new Response(null, { status: 405 })
   const { pathname, searchParams } = new URL(request.url)
   if (pathname === '/api/report' || pathname === '/api/events') {
-    if (env.MODE === 'demo') return Response.json({ demo: true })
+    const display = {
+      currencies: env.CURRENCIES ? JSON.parse(env.CURRENCIES) : ['USD', 'EUR', 'GBP'],
+      tax: Number(env.TAX) || 0,
+    }
+    if (env.MODE === 'demo') return Response.json({ demo: true, ...display })
     if (env.MODE !== 'live' || !env.APPS) return new Response(null, { status: 503 })
     const apps: App[] = JSON.parse(env.APPS)
     if (!Array.isArray(apps) || !apps.length) return new Response(null, { status: 503 })
@@ -59,7 +64,7 @@ async function handle(request: Request, env: Env) {
       sales: { ...sales, since },
       analytics,
       rates,
-      currencies: env.CURRENCIES ? JSON.parse(env.CURRENCIES) : ['USD', 'EUR', 'GBP'],
+      ...display,
     })
   }
   if (

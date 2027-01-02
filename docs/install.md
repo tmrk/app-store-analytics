@@ -21,7 +21,7 @@ The browser check uses Chromium at `/usr/bin/chromium`. Set `CHROMIUM` to an alt
 2. In Workers & Pages choose a unique prefix. Check that Worker names ending in `-dashboard`, `-inbox` and `-importer` under that prefix are unused. Check DNS and Worker routes for the proposed dashboard hostname. Leave existing sites and wildcard routes alone.
 3. In Storage & databases, create a D1 database named with that prefix followed by `-reports`. Copy its database ID. Keep the database separate from every other instance.
 4. In Cloudflare Zero Trust, configure a [login method](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) such as one-time PIN. Under Access controls, add a self-hosted application for the exact dashboard hostname. Leave the path blank to cover all paths. Set one Allow policy with an Emails include rule containing only your address. Check that no other policy applies. Use RS256 and a short session. Copy the application audience tag (AUD) and the team name before `.cloudflareaccess.com`.
-5. Copy the [settings template](config.example.json) outside the checkout. Use the hostname without a scheme or trailing slash. Enter the same email address as the Access rule. Keep `mode` set to `demo`. List the display currencies with the default first.
+5. Copy the [settings template](config.example.json) outside the checkout. Use the hostname without a scheme or trailing slash. Enter the same email address as the Access rule. Keep `mode` set to `demo`. List the display currencies with the default first. Set `tax` to your income tax percentage, or 0 to hide the estimate.
 
 ```sh
 umask 077

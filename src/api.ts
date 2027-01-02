@@ -35,7 +35,10 @@ export async function loadReport(from: string, to: string, eventEnd: string) {
     )
   }
   const report = await part(to, first, first ? '' : '&since')
-  if (report.demo) return synthetic()
+  if (report.demo) {
+    const { currencies, tax } = report
+    return { ...synthetic(), currencies, tax }
+  }
   const start = first || report.sales.since || shift(to, -29)
   const ends: string[] = []
   for (let end = shift(to, -31); end >= start; end = shift(end, -31)) ends.push(end)

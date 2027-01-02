@@ -33,13 +33,19 @@ Download the same Summary Sales report in App Store Connect for a published day.
 | Refunds           | Absolute negative units, excluding bundle completion credits. Subscription upgrades can include a refund.                                 |
 | Proceeds          | Signed units multiplied by developer proceeds per unit. Credits reduce the total. Currency of Proceeds may differ from Customer Currency. |
 
-Each line in the sales list combines identical sales from one day. It shows the product title, the territory and the amount paid in the customer's currency, which can include tax. The larger figure is the developer's share after conversion.
+Each line in the sales list combines identical sales from one day. It shows the product, the territory and your proceeds after conversion. Select a line to see what the customer paid, which can include sales tax, and how that amount becomes your proceeds.
 
 ## Currencies
 
 The dashboard adds all proceeds together in the chosen currency. The scheduled Worker downloads [Frankfurter](https://frankfurter.dev) reference rates up to four times a day without an account or key. The request contains no sales data. The latest rates apply to every date, so a past total can move slightly from day to day. Apple sets its own rates when it pays. A currency without a rate is left out of the total and named in Data sources.
 
 Set `currencies` in the private settings to choose the options offered. The first is the default.
+
+## Income tax
+
+Proceeds already exclude Apple's commission and any sales tax Apple collects. To estimate what remains after income tax, select the amount marked after tax or open Tax rate in Preferences. Enter one percentage. The browser remembers it. To set the same starting value on every device, add `tax` to the private settings. A rate of 0 hides the estimate.
+
+The estimate applies the rate to every sale. It leaves out costs, allowances and thresholds, so it cannot replace a tax return. Ask your tax authority which charges apply. Some countries add social contributions to the income tax on private earnings.
 
 ## Limits
 

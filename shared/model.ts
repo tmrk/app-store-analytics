@@ -50,6 +50,8 @@ export interface Report {
   analytics: { rows: Engagement[]; status: string }
   events: Activity[]
   currencies: string[]
+  /** The default estimate of income tax, as a percentage. */
+  tax: number
   rates: Rates | null
   demo?: boolean
 }

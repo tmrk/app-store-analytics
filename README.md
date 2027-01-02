@@ -1,8 +1,8 @@
 # App Store Analytics
 
-A self-hosted dashboard for a portfolio of iOS apps. See the total earned and each app's share of it. Every sale lists the product, the territory and the amount, so small portfolios stay readable. Open an app to compare its products. No analytics SDK is required.
+A self-hosted dashboard for a portfolio of iOS apps. See what you earned and an estimate of what remains after tax. Break the total down by app, product or country, and open any sale to see how the price became your proceeds. No analytics SDK is required.
 
-![Portfolio overview with synthetic data, showing downloads by day and a ranked list of apps](docs/overview.png)
+![Portfolio overview with synthetic data, showing total proceeds, a chart and the amount earned by each app](docs/overview.png)
 
 [Private installation](docs/install.md) · [Data sources and limits](docs/architecture.md) · [Security](SECURITY.md)
 
@@ -17,9 +17,9 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Vite. The sample portfolio runs entirely in the browser. Touch or drag across the chart to read one day for every app.
+Open the local address printed by Vite. The sample portfolio runs entirely in the browser. Touch the chart to read one day or week for every app.
 
-<img src="docs/phone.png" width="300" alt="The same synthetic portfolio on a phone in dark mode with one day selected" />
+<img src="docs/phone.png" width="300" alt="The same synthetic portfolio on a phone in dark mode with one week selected" />
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tmrk/app-store-analytics)
 

@@ -36,6 +36,7 @@ export function sample(from: string, to: string, now = new Date(), eventsFrom = 
     analytics: { rows: [], status: 'Synthetic engagement reports' },
     events: [],
     currencies: ['USD', 'EUR', 'GBP', 'SEK'],
+    tax: 30,
     rates: { day: shift(today(now), -1), table },
   }
   const current = today(now)

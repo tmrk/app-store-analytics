@@ -17,6 +17,7 @@ try {
   let authorised = true
   let reports = 0
   const app = { id: '1', name: 'Test portfolio' }
+  const idle = { id: '2', name: 'Quiet app' }
   const errors = []
   const countries = ['GB', 'US', 'DE', 'FR', 'SE', 'NO', 'DK', 'FI', 'IE', 'NL', 'ES', 'IT']
   page.on('pageerror', (e) => errors.push(e.message))
@@ -32,7 +33,7 @@ try {
     const current = from <= '2026-10-10' && to >= '2026-10-10'
     return route.fulfill({
       json: {
-        apps: [app],
+        apps: [app, idle],
         sales: {
           dates: current ? ['2026-10-10'] : [],
           rows: current
@@ -57,25 +58,45 @@ try {
         },
         analytics: { rows: [], status: 'Off' },
         currencies: ['USD', 'SEK'],
+        tax: 25,
         rates: { day: '2026-10-09', table: { USD: 1, EUR: 0.5, SEK: 10 } },
       },
     })
   })
   await page.goto(server.resolvedUrls.local[0], { waitUntil: 'commit' })
   await page.getByRole('status', { name: 'Loading reports' }).waitFor()
-  await page.getByText('1,234', { exact: true }).first().waitFor()
-  assert(reports >= 2)
+  await page.getByText('12 sales · 1,234 downloads · 1 of 30 days reported').waitFor()
+  assert(reports >= 1)
   // 11 euro sales and one in kronor convert to a single total.
-  const total = () => page.locator('.metrics [aria-pressed=true] .figure').innerText()
+  const total = () => page.locator('.figure').innerText()
   assert.equal(await total(), '$23.00')
+  assert.match(await page.locator('.net').innerText(), /^\$17\.25\s*after tax$/)
+  await page.locator('.net').click()
+  await page.getByLabel('Tax rate').fill('32,5')
+  assert.match(await page.locator('dialog dl').innerText(), /−\$7\.47[^]*\$15\.53/)
+  await page.getByLabel('Tax rate').fill('200')
+  await page.keyboard.press('Escape')
+  assert.match(await page.locator('.net').innerText(), /^\$15\.53/)
   await page.getByRole('button', { name: 'USD', exact: true }).click()
   await page.getByRole('button', { name: 'SEK', exact: true }).click()
   assert.match(await total(), /230\.00$/)
-  assert.equal(await page.locator('.sales .event').count(), 8)
-  assert.equal(await page.locator('.recent').count(), 0)
-  assert.equal(await page.locator('.territory').count(), 8)
-  await page.locator('.territories').getByRole('button', { name: 'All 12' }).click()
-  assert.equal(await page.locator('.territory').count(), 12)
+  assert.match(await page.locator('.parts .row').last().innerText(), /Quiet app[^]*0 sales/)
+  assert.equal(await page.locator('.sales .row').count(), 5)
+  await page.locator('.sales').getByRole('button', { name: 'All 12' }).click()
+  assert.equal(await page.locator('.sales .row').count(), 12)
+  await page.locator('.sales .row').last().click()
+  assert.match(await page.locator('dialog').innerText(), /Customer paid[^]*Proceeds[^]*After tax/)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Countries' }).click()
+  assert.equal(await page.locator('.parts .row').count(), 5)
+  await page.locator('.parts').getByRole('button', { name: 'All 12' }).click()
+  assert.equal(await page.locator('.parts .row').count(), 12)
+  assert.equal(await page.getByRole('button', { name: 'Activity' }).count(), 0)
+  await page.getByRole('button', { name: 'Preferences' }).click()
+  await page.getByRole('button', { name: /Tax rate/ }).click()
+  await page.getByLabel('Tax rate').fill('0')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.getByText('after tax').count(), 0)
   assert.equal(await page.getByText('Demo', { exact: true }).count(), 0)
   assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes('1234')), false)
   assert.equal(await page.evaluate(async () => (await caches.keys()).length), 0)

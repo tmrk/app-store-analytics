@@ -7,5 +7,6 @@
   "team": "<access-team-name>",
   "audience": "<access-application-aud>",
   "email": "<authorised-address>",
-  "currencies": ["USD", "EUR", "GBP"]
+  "currencies": ["USD", "EUR", "GBP"],
+  "tax": 0
 }

@@ -58,7 +58,7 @@ const settings = dry
     }
   : JSON.parse(readFileSync(privatePath(input), 'utf8'))
 const { prefix, host, team, audience, email, account, database, subdomain, mode, apps } = settings
-const { currencies = ['USD', 'EUR', 'GBP'] } = settings
+const { currencies = ['USD', 'EUR', 'GBP'], tax = 0 } = settings
 assert(['demo', 'live'].includes(mode), 'Choose demo or live')
 assert(
   typeof prefix === 'string' && /^[a-z][a-z0-9-]{2,40}$/.test(prefix),
@@ -82,6 +82,7 @@ assert(
     currencies.every((c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c)),
   'Check the display currencies',
 )
+assert(typeof tax === 'number' && tax >= 0 && tax <= 100, 'Check the tax percentage')
 const live = mode === 'live'
 if (live) {
   assert(
@@ -149,6 +150,7 @@ try {
       MODE: mode,
       APPS: portfolio,
       CURRENCIES: JSON.stringify(currencies),
+      TAX: String(tax),
     },
   )
   if (live) {

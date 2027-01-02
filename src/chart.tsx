@@ -1,5 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { format, labels, number, shortDate, spanLabel, type Point, type Metric } from './metrics'
+import {
+  format,
+  labels,
+  money,
+  number,
+  shortDate,
+  spanLabel,
+  type Point,
+  type Metric,
+} from './metrics'
 
 // Split a series at missing reports so that gaps stay visible.
 function runs(points: Point[]) {
@@ -48,28 +57,16 @@ export function Chart({
   )
   const low = Math.min(0, ...values),
     high = Math.max(0, ...values)
-  const raw = (high - low || 4) / 4
-  const unit = Math.pow(10, Math.floor(Math.log10(raw)))
-  const step = Math.max(
-    metric === 'conversion' || metric === 'proceeds' ? 0 : 1,
-    ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((n) => n * unit >= raw) ?? 10) * unit,
-  )
-  // Give refunds only the depth they need below the baseline.
-  const min = low
-  const max = Math.max(step * 4, Math.ceil(high / step) * step)
-  const height = width < 520 ? 176 : 300
+  // A round figure just above the tallest bar is enough to read the scale.
+  const unit = Math.pow(10, Math.floor(Math.log10(high || 1)))
+  const mark = high && [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((n) => n * unit >= high)! * unit
+  const top = mark || (low ? 0 : 1)
+  const height = width < 520 ? 140 : 200
   const last = current.length - 1
-  const right = width - 38
-  const slot = right / current.length
+  const slot = width / current.length
   const size = Math.min(slot * 0.58, 44)
   const x = (i: number) => (i + 0.5) * slot
-  const y = (n: number) => 10 + (height * (max - n)) / (max - min)
-  const interval = Math.ceil(last / (width < 500 ? 3 : 6)) || 1
-  const positions = Array.from(
-    { length: Math.floor(last / interval) + 1 },
-    (_, i) => last - i * interval,
-  ).reverse()
-  if (positions[0] >= interval * 0.68) positions.unshift(0)
+  const y = (n: number) => 18 + (height * (top - n)) / (top - low)
   const selected = index === null ? null : Math.min(index, last)
   const text = (p: Point) => spanLabel(p) + ' · ' + format(p.value, metric, currency)
   const pick = (e: { clientX: number; currentTarget: SVGSVGElement }) => {
@@ -80,7 +77,7 @@ export function Chart({
     <div ref={ref} class="plot">
       <svg
         width="100%"
-        height={height + 36}
+        height={height + 42}
         role="slider"
         aria-label={labels[metric] + ' over time'}
         tabIndex={0}
@@ -128,17 +125,9 @@ export function Chart({
               }
             />
           ))}
-        {Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => max - step * i)
-          .filter((v) => Math.round(v / step) % 2 === 0)
-          .map((v) => (
-            <g>
-              <line x1={0} x2={right} y1={y(v)} y2={y(v)} stroke="var(--rule)" />
-              <text x={width} y={y(v) + 4} text-anchor="end">
-                {Math.abs(v) >= 1000 ? number(v / 1000) + 'k' : number(v, 2)}
-                {metric === 'conversion' ? '%' : ''}
-              </text>
-            </g>
-          ))}
+        {[0, mark].map((v, i) => (
+          <line x1={0} x2={width} y1={y(v)} y2={y(v)} class={i ? 'mark' : ''} />
+        ))}
         {current.map(({ value }, i) => {
           if (value === null) return null
           const tall = Math.max(1.5, Math.abs(y(value) - y(0)))
@@ -153,18 +142,20 @@ export function Chart({
             />
           )
         })}
-        {positions.map((at) => {
-          const edge = x(at) < 21 ? 'start' : x(at) > right - 21 ? 'end' : 'middle'
-          return (
-            <text
-              x={edge === 'start' ? 0 : edge === 'end' ? right : x(at)}
-              y={height + 31}
-              text-anchor={edge}
-            >
-              {shortDate(current[at].day)}
-            </text>
-          )
-        })}
+        {!!mark && (
+          <text x={width} y={y(mark) - 5} text-anchor="end">
+            {metric === 'proceeds' ? money(mark, currency).replace('.00', '') : number(mark, 2)}
+            {metric === 'conversion' ? '%' : ''}
+          </text>
+        )}
+        <text x={0} y={height + 38}>
+          {shortDate(current[0].day, current[last].end)}
+        </text>
+        {last > 0 && (
+          <text x={width} y={height + 38} text-anchor="end">
+            {shortDate(current[last].end, current[0].day)}
+          </text>
+        )}
       </svg>
       {!values.length && <div class="blank">No reports for these dates</div>}
     </div>
